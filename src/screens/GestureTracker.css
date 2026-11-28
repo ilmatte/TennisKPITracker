@@ -1,0 +1,123 @@
+/* "Partita in corso" – gesture layout (GIdle, GScambio, GDragSu/Giu, overlays, toast, coach, GAlternativi).
+   The header, the set/game navigation and the point history are the classic ones (Tracker.css). */
+.cg-panel.gs-layout{padding-top:13px;gap:0}
+.gs-panel{display:flex;flex-direction:column}
+
+/* Status row: last point summary + Annulla */
+.gs-status{height:48px;display:flex;align-items:center;gap:10px}
+.gs-last{flex:1;min-width:0;height:40px;box-sizing:border-box;padding:0 14px;border:1px solid #DCE5F4;border-radius:20px;background:#fff;display:flex;align-items:center;gap:8px;overflow:hidden;white-space:nowrap;font-size:13px;font-weight:700;color:#3F4D66}
+.gs-last-dot{width:10px;height:10px;flex:none;border-radius:5px;background:#B8C4D8}
+.gs-last-dot.won{background:#1FA64A}
+.gs-last-dot.lost{background:#C9353B}
+.gs-last-label{color:#5C6B85;font-weight:600}
+.gs-last-text{overflow:hidden;text-overflow:ellipsis}
+.gs-undo{flex:none;height:44px;box-sizing:border-box;padding:0 16px 0 12px;border:1.5px solid #17488F;border-radius:22px;background:#fff;color:#17488F;font-size:14px;font-weight:800;display:flex;align-items:center;gap:6px}
+.gs-undo:disabled{opacity:.5}
+
+/* Gesture pad */
+.gs-pad{position:relative;z-index:2;margin-top:12px;width:100%;height:384px;box-sizing:border-box;padding:0;border:0;border-radius:44px;background-color:#0B2A5B;color:#fff;
+  box-shadow:0 0 0 6px rgba(200,240,58,.35),0 18px 36px rgba(11,42,91,.32);
+  transform:translateY(var(--gs-pad-shift,0)) scale(var(--gs-pad-scale,1));transition:transform .28s cubic-bezier(.2,.9,.3,1.25),background-color .15s;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:grab}
+.gs-pad.dragging{transition:background-color .15s;cursor:grabbing}
+.gs-pad.short{height:296px}
+.gs-pad.armed-up{background-color:#15803D;box-shadow:0 18px 36px rgba(11,42,91,.32)}
+.gs-pad.armed-down{background-color:#C9353B;box-shadow:0 18px 36px rgba(11,42,91,.32)}
+.gs-pad:disabled{opacity:.5;cursor:default}
+.gs-pad:focus-visible{outline:3px solid #C8F03A;outline-offset:4px}
+.gs-hint{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;font-weight:800;letter-spacing:.14em;pointer-events:none}
+.gs-hint.top{top:22px;color:#8BE3A9}
+.gs-hint.bottom{bottom:22px;color:#FFA3A7}
+.gs-hint.on{font-size:16px;letter-spacing:.02em;color:#fff}
+.gs-count-label{font-size:13px;font-weight:800;letter-spacing:.2em;line-height:1;opacity:.8}
+.gs-count{margin:2px 0 8px;font-size:132px;font-weight:800;line-height:1;letter-spacing:-.02em;color:#C8F03A;font-variant-numeric:tabular-nums}
+.gs-pad.short .gs-count{margin-bottom:6px;font-size:104px}
+.gs-tap{height:30px;padding:0 14px;border-radius:15px;background:rgba(255,255,255,.12);display:flex;align-items:center;font-size:14px;font-weight:700}
+.gs-release{margin-top:6px;font-size:26px;font-weight:800}
+.gs-release-sub{font-size:16px;font-weight:700;opacity:.92}
+
+/* Alternative buttons (GAlternativi) */
+.gs-alt{margin-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.gs-alt-button{height:72px;box-sizing:border-box;border:0;border-radius:24px;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:800}
+.gs-alt-button>span{width:36px;height:36px;border-radius:18px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center}
+.gs-alt-button.won{background:#15803D;box-shadow:0 8px 18px rgba(21,128,61,.30)}
+.gs-alt-button.lost{background:#C9353B;box-shadow:0 8px 18px rgba(201,53,59,.30)}
+.gs-alt-button:active:not(:disabled){transform:scale(.97)}
+.gs-alt-button:disabled{opacity:.5}
+
+/* Serve row: 1st/2nd ball + pencil */
+.gs-serve{margin-top:14px;height:52px;display:flex;align-items:center;justify-content:center;gap:12px}
+.gs-serve-label{font-size:13px;font-weight:800;color:#3F4D66}
+.gs-balls{height:48px;box-sizing:border-box;padding:4px;border:1.5px solid #CFDCF2;border-radius:24px;background:#fff;display:flex;gap:4px;box-shadow:0 4px 12px rgba(11,42,91,.10)}
+.gs-balls span{height:38px;padding:0 14px;border-radius:19px;display:flex;align-items:center;font-size:13.5px;font-weight:800;color:#5C6B85;white-space:nowrap}
+.gs-balls span.on{background:#0B2A5B;color:#C8F03A}
+.gs-edit{flex:none;width:48px;height:48px;padding:0;border:1.5px solid #CFDCF2;border-radius:24px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(11,42,91,.10)}
+.gs-balls:disabled,.gs-edit:disabled{opacity:.5}
+
+/* Double fault toast (GToastA / GToastB) */
+.gs-toast{position:fixed;font-family:'Plus Jakarta Sans',system-ui,sans-serif;z-index:70;left:50%;bottom:calc(100px + env(safe-area-inset-bottom));width:min(528px,calc(100% - 32px));transform:translateX(-50%);box-sizing:border-box;padding:12px 10px 12px 14px;border-radius:20px;background:#0B2A5B;color:#fff;box-shadow:0 14px 30px rgba(2,32,61,.4);display:flex;align-items:center;gap:12px;overflow:hidden;animation:gs-toast-in .22s ease-out both}
+.gs-toast-icon{width:40px;height:40px;flex:none;border-radius:20px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center}
+.gs-toast-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.gs-toast-text strong{font-size:15px;font-weight:800;line-height:1.2}
+.gs-toast-text small{font-size:12.5px;font-weight:700}
+.gs-toast-text small.lost{color:#FFB3B6}
+.gs-toast-text small.won{color:#C8F03A}
+.gs-toast button{font-family:inherit;cursor:pointer;flex:none;height:44px;padding:0 14px;border:0;border-radius:22px;background:#C8F03A;color:#0B2A5B;font-size:14px;font-weight:800}
+.gs-toast-progress{position:absolute;left:0;bottom:0;height:3px;width:100%;background:#C8F03A;opacity:.6;transform-origin:left;animation:gs-toast-progress 4s linear both}
+@keyframes gs-toast-in{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes gs-toast-progress{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+
+/* Outcome overlay (GOverlayA / B / CVinto / CPerso) */
+.gs-overlay{position:fixed;z-index:92;inset:0;display:flex;align-items:flex-end;justify-content:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+.gs-overlay button{font-family:inherit;cursor:pointer}
+.gs-overlay button:focus-visible{outline:3px solid #C8F03A;outline-offset:2px}
+.gs-overlay-backdrop{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:rgba(2,32,61,.58);animation:cg-fade-in .2s ease-out both}
+.gs-sheet{position:relative;width:100%;max-width:560px;box-sizing:border-box;padding:12px 20px calc(28px + env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:#fff;color:#0B2A5B;box-shadow:0 -10px 30px rgba(2,32,61,.25);animation:gs-sheet-in .28s cubic-bezier(.2,.9,.3,1) both}
+.gs-sheet-handle{width:44px;height:5px;margin:0 auto 16px;border-radius:3px;background:#D3DCEC}
+.gs-sheet-head{display:flex;align-items:center;gap:12px}
+.gs-sheet-badge{width:48px;height:48px;flex:none;border-radius:24px;display:flex;align-items:center;justify-content:center}
+.gs-sheet.won .gs-sheet-badge{background:#D3F2DC}
+.gs-sheet.lost .gs-sheet-badge{background:#FFE0E3}
+.gs-sheet-titles{flex:1;min-width:0}
+.gs-sheet-kicker{font-size:12.5px;font-weight:800;letter-spacing:.14em}
+.gs-sheet.won .gs-sheet-kicker{color:#15803D}
+.gs-sheet.lost .gs-sheet-kicker{color:#C9353B}
+.gs-sheet-titles h2{margin:2px 0 0;font-size:20px;font-weight:800;line-height:1.2}
+.gs-sheet-titles p{margin:2px 0 0;font-size:12.5px;font-weight:600;color:#5C6B85}
+.gs-sheet-skip{position:relative;width:52px;height:52px;flex:none;padding:0;border:0;border-radius:26px;background:#EEF3FB;display:flex;align-items:center;justify-content:center}
+.gs-ring{position:absolute;left:4px;top:4px;transform:rotate(-90deg)}
+.gs-ring-progress{stroke-dashoffset:0;animation:gs-ring linear forwards}
+.gs-ring.paused .gs-ring-progress{animation:none;stroke-dashoffset:0}
+@keyframes gs-ring{from{stroke-dashoffset:0}to{stroke-dashoffset:100.5}}
+.gs-options{margin-top:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.gs-option{position:relative;height:124px;box-sizing:border-box;padding:0 8px;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#0B2A5B;font-size:16px;font-weight:800;line-height:1.15;text-align:center}
+.gs-option img{width:50px;height:50px}
+.gs-sheet.won .gs-option{border:1.5px solid #A9DEB9;background:#D3F2DC}
+.gs-sheet.lost .gs-option{border:1.5px solid #F7BCC1;background:#FFE0E3}
+.gs-option:active{transform:scale(.97)}
+.gs-option-opp{position:absolute;right:10px;top:10px;height:22px;padding:0 8px;border-radius:11px;background:#0B2A5B;color:#fff;font-size:11px;font-weight:800;letter-spacing:.04em;display:flex;align-items:center}
+.gs-sheet-foot{margin-top:16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gs-sheet-ball{height:32px;padding:0 12px;border-radius:16px;background:#EEF3FB;display:flex;align-items:center;font-size:12.5px;font-weight:700;color:#3F4D66}
+.gs-sheet-shots{height:48px;box-sizing:border-box;padding:0 4px;border-radius:24px;background:#EEF3FB;display:flex;align-items:center;gap:4px}
+.gs-sheet-shots button{width:44px;height:44px;padding:0;border:0;border-radius:22px;background:#fff;box-shadow:0 2px 6px rgba(11,42,91,.15);display:flex;align-items:center;justify-content:center}
+.gs-sheet-shots button:disabled{opacity:.5;cursor:default}
+.gs-sheet-shots output{min-width:78px;text-align:center;font-size:14px;font-weight:800}
+.gs-sheet-skip-text{margin-top:14px;width:100%;height:48px;border:0;border-radius:24px;background:transparent;color:#17488F;font-size:14.5px;font-weight:800}
+@keyframes gs-sheet-in{from{transform:translateY(100%)}to{transform:none}}
+
+/* First-use guide (GCoach) */
+.gs-coach{position:fixed;z-index:94;inset:0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#fff}
+.gs-coach-spot{position:fixed;border-radius:44px;box-shadow:0 0 0 9999px rgba(2,32,61,.84),0 0 0 8px rgba(200,240,58,.55);pointer-events:none}
+.gs-coach-head{position:absolute;left:28px;right:28px;top:70px;text-align:center}
+.gs-coach-kicker{font-size:12px;font-weight:800;letter-spacing:.16em;color:#C8F03A}
+.gs-coach-head h2{margin:6px 0 0;font-size:25px;font-weight:800;line-height:1.2}
+.gs-coach-head p{margin:8px 0 0;font-size:15px;font-weight:600;line-height:1.4;opacity:.9}
+.gs-coach-head button{margin-top:18px;width:200px;height:52px;border:0;border-radius:26px;background:#C8F03A;color:#0B2A5B;font-family:inherit;font-size:17px;font-weight:800;cursor:pointer;box-shadow:0 8px 20px rgba(139,190,20,.35)}
+.gs-coach-head button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.gs-coach-tag{position:fixed;left:50%;transform:translateX(-50%);height:44px;padding:0 18px;border-radius:22px;display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:15px;font-weight:800}
+.gs-coach-tag.won{background:#15803D}
+.gs-coach-tag.lost{background:#C9353B}
+
+@media (prefers-reduced-motion:reduce){.gs-pad{transition:background-color .15s}.gs-toast,.gs-sheet,.gs-overlay-backdrop{animation:none}}
+@media (max-width:360px){.gs-balls span{padding:0 10px}.gs-serve{gap:8px}}

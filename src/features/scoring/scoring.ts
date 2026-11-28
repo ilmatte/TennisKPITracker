@@ -327,3 +327,15 @@ export function nextGameNumber(points: ScoredPoint[], setNumber: number, match: 
 export function deriveSetScore(points: ScoredPoint[], setNumber: number, match: Match): { player: number; opponent: number } {
   return countGames(points, setNumber, match);
 }
+
+/** Latest active point of the match (by set, game and point number). */
+export function latestMatchPoint(points: readonly ScoredPoint[]): ScoredPoint | null {
+  let latest: ScoredPoint | null = null;
+  for (const point of points) {
+    if (point.deleted) continue;
+    if (!latest || point.set_number > latest.set_number
+      || (point.set_number === latest.set_number && (point.game_number > latest.game_number
+        || (point.game_number === latest.game_number && point.point_number > latest.point_number)))) latest = point;
+  }
+  return latest;
+}

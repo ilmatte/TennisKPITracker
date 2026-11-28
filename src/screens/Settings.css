@@ -30,3 +30,17 @@ div.stg-row{cursor:default}
 .stg-panel h2{margin:0 0 6px;padding:0 8px;font-size:16px;font-weight:800;color:#0B2A5B}
 .stg-panel p{margin:0 0 8px;padding:0 8px;font-size:13px;color:#5C6B85}
 .stg-panel .settings-section{padding:0;border:0;background:transparent}
+
+/* "Schermata partita" (Classico | Gestuale) and "Pulsanti alternativi" */
+.stg-row.stg-row-tall{height:auto;min-height:64px;padding-top:8px;padding-bottom:6px;border-bottom:0}
+.stg-row-tall .stg-text small{white-space:normal}
+.stg-badge{display:inline-flex;align-items:center;height:20px;margin-left:6px;padding:0 8px;border-radius:10px;background:#C8F03A;color:#0B2A5B;font-size:11px;font-weight:800;letter-spacing:.06em;vertical-align:2px}
+.stg-segmented{margin:2px 8px 10px;padding:4px;border-radius:20px;background:#EEF3FB;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;border-bottom:0}
+.stg-segmented button{min-height:52px;padding:4px 8px;border:0;border-radius:16px;background:transparent;color:#0B2A5B;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.stg-segmented button strong{font-size:14.5px;font-weight:800}
+.stg-segmented button small{font-size:12px;font-weight:500;color:#5C6B85}
+.stg-segmented button.selected{background:#0B2A5B;box-shadow:0 4px 12px rgba(11,42,91,.25)}
+.stg-segmented button.selected strong{color:#C8F03A}
+.stg-segmented button.selected small{color:#fff}
+.stg-segmented+.stg-row{border-top:1px solid #E3E8F2}
+.stg-row-off .stg-text strong,.stg-row-off .stg-text small,.stg-row-off .stg-icon{opacity:.5}

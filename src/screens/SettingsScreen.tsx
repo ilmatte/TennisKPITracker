@@ -14,6 +14,7 @@ import FamilyManager from '../features/families/FamilyManager';
 import { useSync } from '../sync/SyncContextDefinition';
 import { stamp, queueOperation } from './shared';
 import { BrandBar } from './BrandBar';
+import { useTrackerPreferences } from '../features/settings/trackerPreferences';
 import settingsBackground from '../assets/background-settings.png';
 import type { Club, Game, Match, Player, Point, TennisSet, Tournament } from '../types';
 export function Settings() {
@@ -24,6 +25,8 @@ export function Settings() {
   const navigate = useNavigate();
   const [message, setMessage] = useState('');
   const [openPanel, setOpenPanel] = useState<'sharing' | 'info' | null>(null);
+  const [trackerPreferences, setTrackerPreferences] = useTrackerPreferences();
+  const gestureLayout = trackerPreferences.layout === 'gesture';
   const owner = useLiveQuery(async () => activeFamily
     ? (await db.family_members.where('family_id').equals(activeFamily.id).toArray()).find(member => member.role === 'owner') ?? null
     : null, [activeFamily?.id]);
@@ -190,6 +193,24 @@ export function Settings() {
         <span className="stg-text"><strong>Club</strong><small>Circoli e campi dove giochi</small></span>
         {chevron}
       </button>
+      <div className="stg-row stg-row-tall">
+        <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v5.3M9.5 5 12 2.5 14.5 5M12 16.2v5.3M9.5 19l2.5 2.5 2.5-2.5" /></svg></span>
+        <span className="stg-text"><strong id="stg-layout-title">Schermata partita <span className="stg-badge">NUOVO</span></strong><small>Come registri colpi e punti</small></span>
+      </div>
+      <div className="stg-segmented" role="radiogroup" aria-labelledby="stg-layout-title">
+        {([['classic', 'Classico', 'Pulsanti esito'], ['gesture', 'Gestuale', 'Un solo pulsante']] as const).map(([value, label, hint]) =>
+          <button key={value} role="radio" aria-checked={trackerPreferences.layout === value}
+            className={trackerPreferences.layout === value ? 'selected' : ''} onClick={() => setTrackerPreferences({ layout: value })}>
+            <strong>{label}</strong><small>{hint}</small>
+          </button>)}
+      </div>
+      <div className={`stg-row${gestureLayout ? '' : ' stg-row-off'}`}>
+        <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="8.5" height="12" rx="4.25" /><rect x="13" y="6" width="8.5" height="12" rx="4.25" /><path d="M6.75 9.5v5M15 12h4.5" /></svg></span>
+        <span className="stg-text"><strong>Pulsanti alternativi</strong><small>{gestureLayout ? 'Vinto / Perso senza trascinare' : 'Disponibile con la schermata Gestuale'}</small></span>
+        <button className={`stg-toggle${gestureLayout && trackerPreferences.alternativeButtons ? ' on' : ''}`} role="switch"
+          aria-checked={gestureLayout && trackerPreferences.alternativeButtons} aria-label="Pulsanti alternativi" disabled={!gestureLayout}
+          onClick={() => setTrackerPreferences({ alternativeButtons: !trackerPreferences.alternativeButtons })}><span /></button>
+      </div>
       <div className="stg-row">
         <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.3L4 9" /><path d="M4 4v5h5" /><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15" /><path d="M20 20v-5h-5" /></svg></span>
         <span className="stg-text"><strong>Sincronizzazione</strong><small>{busy ? 'Sincronizzazione in corso…' : user ? syncSubtitle : 'Accedi con Google per attivarla'}</small></span>

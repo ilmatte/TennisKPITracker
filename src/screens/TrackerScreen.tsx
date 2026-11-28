@@ -5,10 +5,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getMatchPoints } from '../db/database';
 import { STATUS, statusLabel } from '../features/statuses/statuses';
 import { nextPointNumber } from '../db/pointNumbers';
-import { deriveGameScore, deriveGameStatusId, deriveSetStatusId, gameStatusId, setStatusId, visibleGameNumbers, visibleSetNumbers, deriveSetScore, getGameServer, getServer, isActionAvailable, matchWinner, serverOverrideKey, tiebreakServer, type ServerOverrides, type Side, isSetComplete, unavailableReason, isSuperTiebreakSet, nextGameNumber, pointsToGame, tiebreakTarget, resolvePointAction, sortedPoints, type PointAction } from '../features/scoring/scoring';
+import { deriveGameScore, deriveGameStatusId, deriveSetStatusId, gameStatusId, setStatusId, visibleGameNumbers, visibleSetNumbers, deriveSetScore, getGameServer, getServer, isActionAvailable, matchWinner, serverOverrideKey, tiebreakServer, type ServerOverrides, type Side, isSetComplete, unavailableReason, isSuperTiebreakSet, nextGameNumber, pointsToGame, tiebreakTarget, resolvePointAction, sortedPoints, latestMatchPoint, type PointAction, type PointActionResult } from '../features/scoring/scoring';
+import { resolvePointOutcome } from '../features/scoring/gestureOutcome';
+import { useTrackerPreferences } from '../features/settings/trackerPreferences';
+import { GesturePanel, type GestureRecord } from './GestureTracker';
 import { countGameDescendants, countMatchDescendants, countSetDescendants, softDeleteGame, softDeleteMatch, softDeletePoint, softDeleteSet, updateGame, updateMatch, updatePoint, updateSet, type PointChanges } from '../db/sportsMutations';
 import { useFamily } from '../features/families/FamilyContextDefinition';
-import { isWinningPointType, POINT_TYPES } from '../features/scoring/pointTypes';
+import { pointTypeWon, POINT_TYPES } from '../features/scoring/pointTypes';
 import { playerFullName } from '../features/players/playerNames';
 import currentGameBackground from '../assets/background-currentgame/background-currentgame-3x.png';
 import currentGameFooter from '../assets/footer-currentgame/footer-currentgame-3x.png';
@@ -68,6 +71,8 @@ export function Tracker() {
   // Change-of-ends popup: the key of the last changeover the user dismissed (so each changeover shows once).
   const [dismissedChangeover, setDismissedChangeover] = useState<string | null>(null);
   const swipeStartX = useRef<number | null>(null);
+  const [preferences, setPreferences] = useTrackerPreferences();
+  const gestureLayout = preferences.layout === 'gesture';
   const swipeHandled = useRef(false);
 
   // Only the sets listed by visibleSetNumbers can be selected: when the selected one is no longer listed (e.g. the
@@ -130,6 +135,28 @@ export function Tracker() {
 
   async function savePoint(action: PointAction) {
     if (matchOver || gameComplete || !isActionAvailable(action, currentServer, shotCount)) return;
+    await persistPoint(server => {
+      const reason = unavailableReason(action, server, shotCount);
+      if (reason) throw new Error(`${action === 'ace' ? 'Ace' : 'Doppio fallo'}: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}.`);
+      const result = resolvePointAction(action, server);
+      return {
+        won: result.won, pointTypeId: result.pointTypeId,
+        // The first/second ball selector is shown only while my player serves.
+        secondServe: result.secondServe || (server === 'player' && secondServe),
+        shotCount: shotCount > 0 ? shotCount : result.shotCount,
+      };
+    });
+  }
+
+  /** Gesture screen: saves a point ended by dragging the pad (or with the alternative buttons). */
+  async function saveGesturePoint({ direction, choice, shotCount: shots }: GestureRecord): Promise<boolean> {
+    if (matchOver || gameComplete) return false;
+    return persistPoint(server => resolvePointOutcome({ server, shotCount: shots, direction, choice, secondBall: secondServe }));
+  }
+
+  /** Saves a point of the selected game (shared by the classic and the gesture screen, so that both write the same
+   *  data). `resolve` receives who serves the point, read again inside the transaction. */
+  async function persistPoint(resolve: (server: Side) => Pick<PointActionResult, 'won' | 'pointTypeId' | 'secondServe' | 'shotCount'>): Promise<boolean> {
     const created_at = stamp();
     try {
       await db.transaction('rw', [db.matches, db.sets, db.games, db.points, db.syncQueue], async () => {
@@ -183,17 +210,14 @@ export function Tracker() {
             : [];
         });
         const server = getServer(currentMatch, scoredPoints, selectedSetNumber, gameNumber, serverOverrides);
-        const reason = unavailableReason(action, server, shotCount);
-        if (reason) throw new Error(`${action === 'ace' ? 'Ace' : 'Doppio fallo'}: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}.`);
-        const result = resolvePointAction(action, server);
+        const result = resolve(server);
         const historicalGamePoints = await db.points.where('game_id').equals(tennisGame.id).toArray();
         const point: Point = {
           id: crypto.randomUUID(), family_id: activeMatch.family_id, game_id: tennisGame.id,
           point_number: nextPointNumber(historicalGamePoints),
           won: result.won, serving: server === 'player',
-          // The first/second ball selector is shown only while my player serves.
-          second_serve: result.secondServe || (server === 'player' && secondServe), point_type_id: result.pointTypeId,
-          shot_count: shotCount > 0 ? shotCount : result.shotCount,
+          second_serve: result.secondServe, point_type_id: result.pointTypeId,
+          shot_count: result.shotCount,
           created_at, updated_at: created_at, version: 1, deleted: false,
         };
         const updatedPoints: ScoredPoint[] = [...scoredPoints, { ...point, set_number: selectedSetNumber, game_number: gameNumber }];
@@ -239,11 +263,12 @@ export function Tracker() {
       });
     } catch (cause) {
       setTrackerError(cause instanceof Error ? cause.message : 'Impossibile salvare il punto.');
-      return;
+      return false;
     }
     setShotCount(0);
     setSecondServe(false);
     setTrackerError(null);
+    return true;
   }
 
   // "+1 Colpo": a tap adds one shot; so does a horizontal swipe across the button.
@@ -319,6 +344,19 @@ export function Tracker() {
     if (!latestPoint) return;
     try {
       await deletePointAndReopen(latestPoint);
+      setTrackerError(null);
+    } catch (cause) {
+      setTrackerError(cause instanceof Error ? cause.message : 'Impossibile annullare il punto.');
+    }
+  }
+
+  /** Gesture screen "Annulla": undoes the latest point of the match, also when it concluded a game or a set. */
+  async function undoLatestMatchPoint() {
+    const latestPoint = latestMatchPoint(points);
+    if (!latestPoint) return;
+    try {
+      await deletePointAndReopen(latestPoint);
+      setSelectedGame(null);
       setTrackerError(null);
     } catch (cause) {
       setTrackerError(cause instanceof Error ? cause.message : 'Impossibile annullare il punto.');
@@ -466,7 +504,23 @@ export function Tracker() {
     </header>
     <img className="cg-wave" src={currentGameBackground} alt="" />
     <div className="cg-body">
-      <section className="cg-panel">
+      <section className={`cg-panel${gestureLayout ? ' gs-layout' : ''}`}>
+        {gestureLayout ? <GesturePanel
+          server={currentServer}
+          shotCount={shotCount}
+          onShotCountChange={setShotCount}
+          secondBall={secondServe}
+          onSecondBallChange={setSecondServe}
+          disabled={matchOver || gameComplete}
+          locked={shotSheetOpen || matchMenuOpen || editingPoint !== null || editingMatch || editingSet !== null || editingGame !== null}
+          lastPoint={latestMatchPoint(points)}
+          onUndo={undoLatestMatchPoint}
+          onEditShots={openShotSheet}
+          onRecord={saveGesturePoint}
+          alternativeButtons={preferences.alternativeButtons}
+          showCoach={!preferences.gestureCoachSeen && !matchOver}
+          onCoachDismiss={() => setPreferences({ gestureCoachSeen: true })}
+        /> : <>
         <div className="cg-shots">
           <button className="cg-shots-count" onClick={openShotSheet} disabled={matchOver} aria-label={`Modifica numero di colpi: ${shotCount}`}>
             <span>Colpi</span>
@@ -501,6 +555,7 @@ export function Tracker() {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12" /></svg>
           Annulla ultimo punto
         </button>
+        </>}
         {gameComplete && <p className="cg-note">Game concluso.</p>}
         {trackerError && <p className="family-feedback error" role="alert">{trackerError}</p>}
 
@@ -732,9 +787,9 @@ function PointEditor({ point, playerName, opponentName, onClose, onSave }: {
     </div>
     <label>Numero colpi<input type="number" min="1" value={draft.shot_count} onChange={event => field('shot_count', Number(event.target.value))} /></label>
     <label>Tipo di punto<select value={draft.point_type_id} onChange={event => {
-      // The type refers to my player, so it also decides who won the point.
+      // The type decides who won the point (ace and double fault together with who served).
       const pointTypeId = Number(event.target.value);
-      setDraft(current => ({ ...current, point_type_id: pointTypeId, won: isWinningPointType(pointTypeId) }));
+      setDraft(current => ({ ...current, point_type_id: pointTypeId, won: pointTypeWon(pointTypeId, current.serving) }));
     }}>
       {POINT_TYPES.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
     </select></label>

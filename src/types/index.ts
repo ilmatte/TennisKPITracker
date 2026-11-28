@@ -225,8 +225,9 @@ export interface Point {
   /** true when my player served the point, false when the opponent served it. */
   serving: boolean;
   second_serve: boolean;
-  /** FK to point_types.id (see POINT_TYPE in features/scoring/pointTypes.ts). Like `won`, it refers to my player:
-   *  free_error is my player's free error, ace my player's ace, and so on. */
+  /** FK to point_types.id (see POINT_TYPE in features/scoring/pointTypes.ts). Ace and double_fault refer to the server
+   *  (`serving`): with serving=false they are the opponent's ace (won=false) or double fault (won=true). The other types
+   *  refer to my player, like `won`: free_error is my player's free error, and so on (see pointTypeWon). */
   point_type_id: number;
   shot_count: number;
   created_at: string;
