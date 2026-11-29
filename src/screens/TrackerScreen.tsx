@@ -29,6 +29,7 @@ import { MatchEditor } from './MatchesScreen';
 import { UpcomingMatch } from './UpcomingMatchScreen';
 import { stamp, mutationError, queueOperation } from './shared';
 import { MatchProgress } from './MatchProgress';
+import { ConcludedHero, ConcludedPanel } from './MatchConcluded';
 import { useAuth } from '../features/auth/AuthContext';
 import { useSync } from '../sync/SyncContextDefinition';
 import { assertCanScore, getSignedInUserId, isScoringLocked, scorerAfterChange } from '../features/matches/matchScorer';
@@ -173,8 +174,8 @@ export function Tracker() {
       const result = resolvePointAction(action, server);
       return {
         won: result.won, pointTypeId: result.pointTypeId,
-        // The first/second ball selector is shown only while my player serves.
-        secondServe: result.secondServe || (server === 'player' && secondServe),
+        // The first/second ball selector is shown for both servers (end-of-match serve and return statistics).
+        secondServe: result.secondServe || secondServe,
         shotCount: shotCount > 0 ? shotCount : result.shotCount,
       };
     });
@@ -508,12 +509,12 @@ export function Tracker() {
     { action: 'won', label: 'Vinto', icon: pointWonIcon },
   ];
 
-  return <div className={`cg-page${hasConcludedSets ? ' has-sets' : ''}`} style={{ '--cg-wave': `url(${currentGameBackground})` } as CSSProperties}>
+  return <div className={`cg-page${matchOver ? ' cg-concluded' : hasConcludedSets ? ' has-sets' : ''}`} style={{ '--cg-wave': `url(${currentGameBackground})` } as CSSProperties}>
     <header className="cg-hero">
       <button className="cg-round-button cg-back" onClick={() => window.history.back()} aria-label="Indietro">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
       </button>
-      <h1 className="cg-visually-hidden">{currentTiebreak ? tiebreakLabel : 'Partita in corso'}</h1>
+      <h1 className="cg-visually-hidden">{matchOver ? 'Partita conclusa' : currentTiebreak ? tiebreakLabel : 'Partita in corso'}</h1>
       <MatchClock startedAt={clockStartedAt} endedAt={clockEndedAt} />
       {readOnly
         ? <div className="cg-round-button cg-menu cg-viewer-eye" title="Stai guardando">
@@ -522,6 +523,8 @@ export function Tracker() {
         : <button className="cg-round-button cg-menu" onClick={() => setMatchMenuOpen(true)} aria-label="Menu partita">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="5" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="12" cy="19" r="2.2" /></svg>
         </button>}
+      {/* A concluded match shows the sets won and the set scores instead of the game score. */}
+      {matchOver ? <ConcludedHero match={match} points={points} /> : <>
       <div className="cg-scores">
         <div className="cg-score-card">
           <span>{playerName}</span>
@@ -559,6 +562,7 @@ export function Tracker() {
         : <div className="cg-set-pills">
           <div className="cg-set-pill"><span className="cg-dot" />Set {selectedSetNumber}&nbsp;&nbsp;•&nbsp;&nbsp;{setScore.player}-{setScore.opponent}</div>
         </div>}
+      </>}
     </header>
     <div className="cg-scroll-wrap">
     {blockedNotice > 0 && <ReadOnlyNotice key={blockedNotice} scorerName={scorerName} onDone={() => setBlockedNotice(0)} />}
@@ -566,7 +570,8 @@ export function Tracker() {
     <div className="cg-scroll-inner">
     <img className="cg-wave" src={currentGameBackground} alt="" />
     <div className="cg-body">
-      <section className={`cg-panel${gestureLayout ? ' gs-layout' : ''}${readOnly ? ' cg-readonly' : ''}`}>
+      <section className={`cg-panel${matchOver ? '' : `${gestureLayout ? ' gs-layout' : ''}${readOnly ? ' cg-readonly' : ''}`}`}>
+        {matchOver ? <ConcludedPanel match={match} points={points} canEdit={!readOnly} /> : <>
         {readOnly && !gestureLayout && <div className="cg-viewer-card">
           <span className="cg-viewer-icon" aria-hidden="true">{eyeIcon(24)}</span>
           <div className="cg-viewer-text">
@@ -598,7 +603,6 @@ export function Tracker() {
         /> : readOnly ? <ReadOnlyControls
           shotCount={liveRally?.shotCount ?? 0}
           secondServe={liveRally?.secondServe ?? false}
-          showServe={currentServer === 'player'}
           scorerName={scorerName}
           lostActions={lostActions}
           wonActions={wonActions}
@@ -616,11 +620,11 @@ export function Tracker() {
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 6l6 6-6 6M12 6l6 6-6 6" /></svg>
           </button>
         </div>
-        {currentServer === 'player' && <div className="cg-serve-balls" role="group" aria-label="Servizio">
+        <div className="cg-serve-balls" role="group" aria-label="Servizio">
           <span>Servizio</span>
           <button className={secondServe ? '' : 'selected'} aria-pressed={!secondServe} disabled={matchOver} onClick={() => setSecondServe(false)}>Solo 1ª palla</button>
           <button className={secondServe ? 'selected' : ''} aria-pressed={secondServe} disabled={matchOver} onClick={() => setSecondServe(true)}>Anche 2ª palla</button>
-        </div>}
+        </div>
         <div className="cg-actions" role="group" aria-label="Punto perso">
           {lostActions.map(item => <button key={item.action} className="cg-action lost" onClick={() => { if (item.action === 'double_fault') setSecondServe(true); void savePoint(item.action); }} disabled={matchOver || gameComplete || !isActionAvailable(item.action, currentServer, shotCount)}
             title={unavailableReason(item.action, currentServer, shotCount) ?? undefined}>
@@ -640,6 +644,7 @@ export function Tracker() {
         </button>
         </>}
         {gameComplete && <p className="cg-note">Game concluso.</p>}
+        </>}
         {trackerError && <p className="family-feedback error" role="alert">{trackerError}</p>}
 
         <MatchProgress match={match} points={points} matchOver={matchOver} playerName={playerName} opponentName={opponentName}
@@ -757,10 +762,9 @@ function ReadOnlyNotice({ scorerName, onDone }: { scorerName: string; onDone: ()
 
 /** Classic screen, read-only: the shot counter, the ball selector and the six outcomes stay visible but disabled
  *  (aria-disabled, so that a touch shows the notice); the shots and the ball are the scorer's live values. */
-function ReadOnlyControls({ shotCount, secondServe, showServe, scorerName, lostActions, wonActions, onBlocked }: {
+function ReadOnlyControls({ shotCount, secondServe, scorerName, lostActions, wonActions, onBlocked }: {
   shotCount: number;
   secondServe: boolean;
-  showServe: boolean;
   scorerName: string;
   lostActions: { action: PointAction; label: string; icon: string }[];
   wonActions: { action: PointAction; label: string; icon: string }[];
@@ -777,11 +781,11 @@ function ReadOnlyControls({ shotCount, secondServe, showServe, scorerName, lostA
         <span className="cg-ro-add-label"><strong>Colpo</strong><small>aggiorna {scorerName}</small></span>
       </button>
     </div>
-    {showServe && <div className="cg-serve-balls" role="group" aria-label="Servizio">
+    <div className="cg-serve-balls" role="group" aria-label="Servizio">
       <span>Servizio</span>
       <button type="button" className={secondServe ? '' : 'selected'} aria-pressed={!secondServe} aria-disabled="true" onClick={onBlocked}>Solo 1ª palla</button>
       <button type="button" className={secondServe ? 'selected' : ''} aria-pressed={secondServe} aria-disabled="true" onClick={onBlocked}>Anche 2ª palla</button>
-    </div>}
+    </div>
     <div className="cg-actions" role="group" aria-label="Punto perso">
       {lostActions.map(item => <button type="button" key={item.action} className="cg-action" aria-disabled="true" onClick={onBlocked}>
         <img src={item.icon} alt="" /><span>{item.label}</span>

@@ -183,3 +183,31 @@
 .cg-ro-controls .cg-action{height:88px;border:1.5px solid #DCE3EE;background:#EEF2F8;color:#6B788F}
 .cg-ro-controls .cg-action img{filter:grayscale(1);opacity:.4}
 @media (prefers-reduced-motion:reduce){.cg-readonly-toast{animation:none}}
+
+/* Concluded match ("Partita conclusa", design board FinePartita): sets won in the header, outcome and statistics */
+.cg-concluded .cg-hero{height:240px}
+.cg-sets-card{gap:0}
+.cg-sets-card strong{font-size:56px;line-height:1.05}
+.cg-sets-card small{font-size:11px;font-weight:800;letter-spacing:.1em;opacity:.75}
+.cg-sets-card.winner{background:rgba(200,240,58,.14);border:1.5px solid #C8F03A}
+.cg-sets-card.winner strong,.cg-sets-card.winner small{color:#C8F03A;opacity:1}
+.cg-final-pill{top:192px}
+.cg-final-pill .cg-set-pill{height:30px;padding:0 14px;border-radius:15px;font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums;white-space:pre}
+.cg-concluded-panel{display:flex;flex-direction:column;gap:16px;margin-bottom:8px}
+.cg-outcome{display:flex;align-items:center;gap:14px}
+.cg-outcome-badge{flex:none;width:56px;height:56px;border-radius:28px;background:#0B2A5B;display:flex;align-items:center;justify-content:center}
+.cg-outcome-text{flex:1;min-width:0}
+.cg-outcome-text h2{margin:0;font-size:24px;font-weight:800;line-height:1.15;color:#0B2A5B}
+.cg-outcome-text p{margin:3px 0 0;font-size:13.5px;font-weight:600;color:#4A5A75}
+.cg-stats-button{display:flex;align-items:center;gap:14px;width:100%;min-height:88px;box-sizing:border-box;padding:16px 16px 16px 18px;border:0;border-radius:22px;background:#C8F03A;color:#0B2A5B;text-align:left;box-shadow:0 8px 20px rgba(11,42,91,.14)}
+.cg-stats-button:focus-visible,.cg-back-to-matches:focus-visible{outline:3px solid #0B2A5B;outline-offset:2px}
+.cg-stats-icon{flex:none;width:52px;height:52px;border-radius:16px;background:#0B2A5B;display:flex;align-items:center;justify-content:center}
+.cg-stats-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.cg-stats-text strong{font-size:17px;font-weight:800;line-height:1.2}
+.cg-stats-text small{font-size:13px;font-weight:600;line-height:1.3;color:#2A4170}
+.cg-stats-button>svg{flex:none}
+.cg-concluded-info{border-radius:18px;background:#fff;border:1px solid #DCE5F3;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.cg-concluded-info p{margin:0;display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.45;color:#22385E}
+.cg-concluded-info svg{flex:none;margin-top:1px}
+.cg-concluded-info b{font-weight:800}
+.cg-back-to-matches{width:100%;height:52px;border-radius:26px;border:1.5px solid #0B2A5B;background:#fff;color:#0B2A5B;font-size:15px;font-weight:800}

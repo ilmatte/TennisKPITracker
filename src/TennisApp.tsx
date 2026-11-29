@@ -27,6 +27,7 @@ import { Tournaments } from './screens/TournamentsScreen';
 import { Players } from './screens/PlayersScreen';
 import { Clubs } from './screens/ClubsScreen';
 import { Tracker } from './screens/TrackerScreen';
+import { MatchStats } from './screens/MatchStatsScreen';
 import { Dashboard } from './screens/StatisticsScreen';
 import { Settings } from './screens/SettingsScreen';
 import { Sharing } from './screens/SharingScreen';
@@ -102,6 +103,7 @@ export default function TennisApp() {
       <Route path="/players" element={<Players />} />
       <Route path="/clubs" element={<Clubs />} />
       <Route path="/match/:id" element={<Tracker />} />
+      <Route path="/match/:id/stats" element={<MatchStats />} />
       <Route path="/dashboard" element={<Dashboard />} />
       <Route path="/settings" element={<Settings />} />
       <Route path="/settings/sharing" element={<Sharing />} />

@@ -1,0 +1,87 @@
+/* Statistiche di fine partita (measures and colours from the design board StatisticheFinePartita) */
+.ms-page{position:relative;width:100%;max-width:560px;min-height:100svh;margin:0 auto;background:#F4F7FC;color:#0B2A5B;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+.ms-page button{font-family:inherit;cursor:pointer}
+.ms-page button:focus-visible{outline:3px solid #C8F03A;outline-offset:-3px}
+
+/* Dark header */
+.ms-hero{position:relative;overflow:hidden;padding:18px 20px 42px;background:linear-gradient(180deg,#02203d 0%,#011d38 100%)}
+.ms-waves{position:absolute;right:0;top:70px;pointer-events:none}
+.ms-back{position:absolute;left:16px;top:18px;z-index:1;width:44px;height:44px;padding:0;border:0;border-radius:22px;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center}
+.ms-title{height:44px;margin:0 48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#fff;text-align:center}
+.ms-kicker{font-size:11px;font-weight:800;letter-spacing:.14em;line-height:1;color:#C8F03A}
+.ms-title h1{margin:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px;font-weight:800;line-height:1.15}
+
+/* Scoreboard */
+.ms-board{position:relative;margin-top:14px;min-height:108px;box-sizing:border-box;border-radius:20px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);padding:10px 16px;display:flex;flex-direction:column;justify-content:center;gap:4px;color:#fff}
+.ms-board-row{display:grid;align-items:center}
+.ms-board-row>span:not(:first-child){text-align:center}
+.ms-board-head{height:18px;font-size:11px;font-weight:700;color:rgba(255,255,255,.7);letter-spacing:.06em}
+.ms-board-head>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0}
+.ms-board-player,.ms-board-opponent{min-height:32px}
+.ms-board-name{display:flex;align-items:center;gap:8px;min-width:0;font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden}
+.ms-board-opponent .ms-board-name{font-weight:700;color:rgba(255,255,255,.88)}
+.ms-board-name svg{flex:none}
+.ms-set-cell{font-size:20px;font-weight:700;color:rgba(255,255,255,.75);font-variant-numeric:tabular-nums}
+.ms-set-cell.won{font-weight:800;color:#C8F03A}
+.ms-set-cell sup{font-size:11px;font-weight:700}
+.ms-dot{flex:none;display:inline-block;width:10px;height:10px;border-radius:5px}
+.ms-dot.me{background:#C8F03A}
+.ms-dot.opp{background:#8FA6CC}
+.ms-dot.me-legend{background:#0B2A5B}
+.ms-dot.opp-legend{background:#7F96BD}
+
+/* Light sheet */
+.ms-sheet{position:relative;display:block;margin-top:-26px;padding:16px 16px 24px;border-radius:26px 26px 0 0;background:#F4F7FC}
+.ms-filter{display:grid;gap:8px}
+.ms-filter button{min-height:56px;box-sizing:border-box;padding:0 4px;border:1.5px solid #CFDCF2;border-radius:16px;background:#fff;color:#0B2A5B;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.ms-filter button span{font-size:13px;font-weight:800;line-height:1.1}
+.ms-filter button small{font-size:11.5px;font-weight:700;line-height:1.1;opacity:.85;font-variant-numeric:tabular-nums}
+.ms-filter button.on{border-color:#0B2A5B;background:#0B2A5B;color:#C8F03A}
+
+.ms-legend{min-height:32px;margin:14px 0 8px;padding:0 14px;display:grid;grid-template-columns:72px minmax(0,1fr) 72px;align-items:center}
+.ms-legend-side{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;font-weight:800;white-space:nowrap}
+.ms-legend-side.right{justify-content:flex-end}
+.ms-legend-hint{text-align:center;font-size:11.5px;font-weight:600;color:#5C6B85}
+
+.ms-section{display:flex;flex-direction:column;margin-bottom:16px}
+.ms-section-head{height:44px;padding:0 6px;display:flex;align-items:center;justify-content:space-between}
+.ms-section-head h2{margin:0;font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#3E4F6B}
+.ms-section-head span{font-size:11.5px;font-weight:700;color:#5C6B85}
+.ms-card{border-radius:18px;background:#fff;border:1px solid #DCE5F3;box-shadow:0 4px 14px rgba(11,42,91,.06);overflow:hidden}
+
+/* Row: a real button, at least 76px high */
+.ms-row{display:block;width:100%;min-height:76px;box-sizing:border-box;padding:10px 14px 10px;border:0;border-bottom:1px solid #E3E8F2;background:#fff;color:inherit;text-align:left}
+.ms-row.open{background:#EEF3FB}
+.ms-row-grid{display:grid;grid-template-columns:72px minmax(0,1fr) 72px;align-items:center;min-height:44px}
+.ms-side{display:flex;flex-direction:column;gap:2px}
+.ms-side.left{align-items:flex-start}
+.ms-side.right{align-items:flex-end}
+.ms-value{margin:0 -6px;padding:1px 6px;border-radius:10px;font-size:17px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;color:#0B2A5B}
+.ms-value.best{background:#C8F03A}
+.ms-value.empty{color:#6B788F;font-weight:700;letter-spacing:.04em}
+.ms-sub{min-height:11px;font-size:11px;font-weight:600;line-height:1;color:#5C6B85;font-variant-numeric:tabular-nums}
+.ms-label{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;text-align:center}
+.ms-name{max-width:100%;font-size:13px;font-weight:800;line-height:1.15;color:#0B2A5B;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-sigla{max-width:100%;font-size:11px;font-weight:600;line-height:1.1;color:#5C6B85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Comparison bar, from the centre outwards */
+.ms-bars{display:flex;gap:4px;height:6px;margin-top:6px}
+.ms-track{flex:1;display:flex;height:6px;border-radius:3px;overflow:hidden;background:#EEF2F8}
+.ms-track.left{justify-content:flex-end}
+.ms-track.right{justify-content:flex-start}
+.ms-track.nd{background:repeating-linear-gradient(90deg,#DCE5F3 0 6px,transparent 6px 10px)}
+.ms-bar{display:block;height:6px;border-radius:3px}
+.ms-bar.me{background:#0B2A5B}
+.ms-bar.opp{background:#7F96BD}
+
+.ms-panel{padding:12px 16px 14px;background:#EEF3FB;border-bottom:1px solid #E3E8F2;display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.45;color:#22385E}
+.ms-panel[hidden]{display:none}
+.ms-panel b{font-weight:800;color:#0B2A5B}
+.ms-card>.ms-row:last-of-type:not(.open){border-bottom:0}
+
+.ms-footnote{margin:0;padding:4px 6px 0;font-size:12px;line-height:1.45;color:#4A5A75}
+
+.ms-unavailable{margin-top:8px;padding:20px 16px;border-radius:18px;background:#fff;border:1px solid #DCE5F3;display:flex;flex-direction:column;gap:8px;text-align:center}
+.ms-unavailable strong{font-size:16px}
+.ms-unavailable span{font-size:13px;color:#5C6B85}
+.ms-unavailable-button{align-self:center;min-height:44px;margin-top:6px;padding:0 20px;border-radius:22px;border:1.5px solid #0B2A5B;background:#fff;color:#0B2A5B;font-size:14px;font-weight:800}
