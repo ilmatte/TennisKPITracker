@@ -170,6 +170,27 @@ create table public.tournaments (
     deferrable initially deferred
 );
 
+-- Opponents of the family's players (anagrafica avversari), reused when creating matches. ranking_id: the opponent's
+-- current FITP ranking; the ranking of each match stays frozen in matches.opponent_ranking_snapshot.
+create table public.opponents (
+  id uuid primary key,
+  family_id uuid not null references public.families(id) on delete cascade,
+  name text not null check (length(btrim(name)) > 0),
+  -- Club of the opponent, free text (optional): the opponent's club is often not one of the family's clubs.
+  club text not null default '',
+  ranking_id smallint
+    constraint opponents_ranking_id_fkey references public.fitp_rankings(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  version integer not null default 1 check (version > 0),
+  deleted boolean not null default false,
+  unique (family_id, id)
+);
+
+create index opponents_family_name_idx
+  on public.opponents(family_id, lower(btrim(name)))
+  where not deleted;
+
 create table public.matches (
   id uuid primary key,
   family_id uuid not null references public.families(id) on delete cascade,
@@ -181,7 +202,9 @@ create table public.matches (
   -- player's is copied from players.ranking_id, the opponent's is chosen in the app.
   player_ranking_snapshot smallint
     constraint matches_player_ranking_snapshot_fkey references public.fitp_rankings(id),
+  -- opponent: the opponent's name frozen when the match was created; opponent_id: the opponent in public.opponents.
   opponent text not null,
+  opponent_id uuid,
   opponent_ranking_snapshot smallint
     constraint matches_opponent_ranking_snapshot_fkey references public.fitp_rankings(id),
   tournament_match_number integer,
@@ -218,8 +241,16 @@ create table public.matches (
   constraint matches_family_id_tournament_id_fkey foreign key (family_id, tournament_id)
     references public.tournaments(family_id, id)
     on delete no action
+    deferrable initially deferred,
+  constraint matches_family_id_opponent_id_fkey foreign key (family_id, opponent_id)
+    references public.opponents(family_id, id)
+    on delete no action
     deferrable initially deferred
 );
+
+create index matches_opponent_idx
+  on public.matches(family_id, opponent_id)
+  where opponent_id is not null;
 
 create table public.sets (
   id uuid primary key,
@@ -911,6 +942,7 @@ revoke all on table
   public.family_invitations,
   public.players,
   public.clubs,
+  public.opponents,
   public.tournaments,
   public.matches,
   public.sets,
@@ -923,6 +955,7 @@ grant select on table public.family_members to authenticated;
 grant select, insert, update on table
   public.players,
   public.clubs,
+  public.opponents,
   public.tournaments,
   public.matches,
   public.sets,
@@ -935,6 +968,7 @@ alter table public.family_members enable row level security;
 alter table public.family_invitations enable row level security;
 alter table public.players enable row level security;
 alter table public.clubs enable row level security;
+alter table public.opponents enable row level security;
 alter table public.tournaments enable row level security;
 alter table public.matches enable row level security;
 alter table public.sets enable row level security;
@@ -969,6 +1003,10 @@ create policy "family members can update clubs"
   on public.clubs for update to authenticated
   using (private.is_family_member(family_id))
   with check (private.is_family_member(family_id));
+
+create policy "family members can read opponents"
+  on public.opponents for select to authenticated
+  using (private.is_family_member(family_id));
 
 create policy "family members can read tournaments"
   on public.tournaments for select to authenticated
@@ -1037,7 +1075,7 @@ alter table public.families
 create table if not exists public.sync_changes (
   family_id uuid not null references public.families(id) on delete cascade,
   revision bigint not null check (revision > 0),
-  entity_type text not null check (entity_type in ('players', 'clubs', 'tournaments', 'matches', 'sets', 'games', 'points')),
+  entity_type text not null check (entity_type in ('players', 'clubs', 'opponents', 'tournaments', 'matches', 'sets', 'games', 'points')),
   entity_id uuid not null,
   payload jsonb not null,
   created_at timestamptz not null default clock_timestamp(),
@@ -1050,7 +1088,7 @@ create index if not exists sync_changes_entity_idx
 create table if not exists public.sync_operations (
   family_id uuid not null references public.families(id) on delete cascade,
   operation_id uuid not null,
-  entity_type text not null check (entity_type in ('players', 'clubs', 'tournaments', 'matches', 'sets', 'games', 'points')),
+  entity_type text not null check (entity_type in ('players', 'clubs', 'opponents', 'tournaments', 'matches', 'sets', 'games', 'points')),
   entity_id uuid not null,
   base_version integer not null check (base_version >= 0),
   payload_hash text not null,
@@ -1062,7 +1100,7 @@ create table if not exists public.sync_operations (
 create table if not exists public.sync_entity_snapshots (
   family_id uuid not null references public.families(id) on delete cascade,
   snapshot_revision bigint not null check (snapshot_revision >= 0),
-  entity_type text not null check (entity_type in ('players', 'clubs', 'tournaments', 'matches', 'sets', 'games', 'points')),
+  entity_type text not null check (entity_type in ('players', 'clubs', 'opponents', 'tournaments', 'matches', 'sets', 'games', 'points')),
   entity_id uuid not null,
   payload jsonb not null,
   primary key (family_id, snapshot_revision, entity_type, entity_id)
@@ -1081,7 +1119,7 @@ revoke all on table
 from public, anon, authenticated;
 
 revoke insert, update, delete on table
-  public.players, public.clubs, public.tournaments, public.matches, public.sets, public.games, public.points
+  public.players, public.clubs, public.opponents, public.tournaments, public.matches, public.sets, public.games, public.points
 from public, anon, authenticated;
 
 create or replace function public.pull_sync_changes(
@@ -1192,6 +1230,7 @@ begin
     when 'sets' then 'sets'
     when 'games' then 'games'
     when 'points' then 'points'
+    when 'opponents' then 'opponents'
     else null
   end;
   if target_table is null then
@@ -1383,7 +1422,7 @@ begin
   if not private.is_family_member(_family_id) then
     raise exception 'Family membership required';
   end if;
-  if _entity_type not in ('players', 'clubs', 'tournaments', 'matches', 'sets', 'games', 'points') then
+  if _entity_type not in ('players', 'clubs', 'opponents', 'tournaments', 'matches', 'sets', 'games', 'points') then
     raise exception 'Unsupported sync entity';
   end if;
 

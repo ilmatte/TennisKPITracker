@@ -260,10 +260,12 @@ export function Settings() {
     {(syncError || conflicts.length > 0 || syncOn) && <section className="stg-card stg-panel">
       <h2>Sincronizzazione</h2>
       {mapping?.remote_family_id && <p>Ultimo download: {mapping.last_download_completed_at ? new Date(mapping.last_download_completed_at).toLocaleString('it-IT') : 'non completato'}</p>}
-      {syncOn && <button className="stg-row" onClick={() => void syncNow()} disabled={busy}>
-        <span className="stg-text"><strong>{busy ? 'Sincronizzazione…' : status === 'permanent-error' ? 'Riprova sincronizzazione' : 'Sincronizza ora'}</strong></span>
-        {chevron}
-      </button>}
+      {syncOn && <div className="stg-row">
+        <span className="stg-text"><strong>{status === 'permanent-error' ? 'Riprova sincronizzazione' : 'Sincronizza ora'}</strong></span>
+        <button className="stg-export" onClick={() => void syncNow()} disabled={busy}>
+          {busy ? 'In corso…' : status === 'permanent-error' ? 'Riprova' : 'Sincronizza'}
+        </button>
+      </div>}
       {syncError && <p className="family-feedback error" role="alert">{syncError}</p>}
       {conflicts.length > 0 && <div className="sync-conflicts">
         <p>{conflicts.length} conflitto/i: scegli quale versione mantenere per ogni record.</p>
