@@ -1,6 +1,6 @@
 import './Settings.css';
 import { useState, type CSSProperties } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
 import { migrateLegacyPointPayload } from '../db/pointWinner';
@@ -10,8 +10,8 @@ import { migrateLegacyPlayerRanking } from '../features/players/fitpRankings';
 import { migrateLegacyMatch } from '../features/matches/legacyMatch';
 import { useAuth } from '../features/auth/AuthContext';
 import { useFamily } from '../features/families/FamilyContextDefinition';
-import FamilyManager from '../features/families/FamilyManager';
-import MyInvitations from '../features/families/MyInvitations';
+import { useMyPendingInvitation } from '../features/families/useMyPendingInvitation';
+import { invitePath, syncActivationTarget } from '../features/families/sharingState';
 import { useSync } from '../sync/SyncContextDefinition';
 import { stamp, queueOperation } from './shared';
 import { BrandBar } from './BrandBar';
@@ -22,18 +22,14 @@ export function Settings() {
   const { activeFamily } = useFamily();
   const { user } = useAuth();
   const { mapping, status, busy, error: syncError, conflicts, activate, syncNow, resolveConflict } = useSync();
-  const location = useLocation();
   const navigate = useNavigate();
   const [message, setMessage] = useState('');
-  const [openPanel, setOpenPanel] = useState<'sharing' | 'info' | null>(null);
+  const [openPanel, setOpenPanel] = useState<'info' | null>(null);
   const [trackerPreferences, setTrackerPreferences] = useTrackerPreferences();
   const gestureLayout = trackerPreferences.layout === 'gesture';
   const owner = useLiveQuery(async () => activeFamily
     ? (await db.family_members.where('family_id').equals(activeFamily.id).toArray()).find(member => member.role === 'owner') ?? null
     : null, [activeFamily?.id]);
-  let pendingInvite = false;
-  try { pendingInvite = Boolean(sessionStorage.getItem('tennis-kpi-pending-invite')); } catch { /* Continue without a cached invitation. */ }
-  const invitationFlow = new URLSearchParams(location.hash.slice(1)).has('invite') || pendingInvite;
 
   async function jsonExport() {
     if (!activeFamily) return;
@@ -163,6 +159,12 @@ export function Settings() {
   }
 
   const syncOn = Boolean(mapping?.enabled);
+  // SPEC §4.4: with a valid invitation for this account, the switch leads to the invitation instead of creating a family.
+  const { invite: pendingInvite } = useMyPendingInvitation(Boolean(user) && !syncOn);
+  function toggleSync() {
+    if (syncActivationTarget(pendingInvite) === 'invite' && pendingInvite) navigate(invitePath(pendingInvite.ref));
+    else void activate();
+  }
   const syncSubtitle = {
     'local-only': 'Non attiva · solo su questo dispositivo',
     'signed-in-disabled': 'Non attiva',
@@ -180,13 +182,12 @@ export function Settings() {
     : mapping.role === 'owner'
       ? (userName ?? 'tu')
       : owner && owner.user_id !== user?.id ? owner.member_email : 'un altro account';
-  const togglePanel = (panel: 'sharing' | 'info') => setOpenPanel(current => current === panel ? null : panel);
+  const togglePanel = (panel: 'info') => setOpenPanel(current => current === panel ? null : panel);
   const chevron = <svg className="stg-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>;
 
   return <div className="stg-page" style={{ '--stg-bg': `url(${settingsBackground})` } as CSSProperties}>
     <BrandBar shadow />
     <h1 className="stg-title">Impostazioni</h1>
-    <MyInvitations />
     <section className="stg-card">
       <button className="stg-row" onClick={() => navigate('/players')}>
         <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4" /><path d="M5.5 20c.6-3.8 3.2-5.8 6.5-5.8s5.9 2 6.5 5.8" /><path d="M3.5 11.5c-.6.9-.8 1.9-.5 3" /><path d="M20.5 11.5c.6.9.8 1.9.5 3" /></svg></span>
@@ -231,9 +232,9 @@ export function Settings() {
         <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.3L4 9" /><path d="M4 4v5h5" /><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15" /><path d="M20 20v-5h-5" /></svg></span>
         <span className="stg-text"><strong>Sincronizzazione</strong><small>{busy ? 'Sincronizzazione in corso…' : user ? syncSubtitle : 'Accedi con Google per attivarla'}</small></span>
         <button className={`stg-toggle${syncOn ? ' on' : ''}`} role="switch" aria-checked={syncOn} aria-label="Sincronizzazione"
-          onClick={() => void activate()} disabled={syncOn || busy || !user || status === 'needs-attention'}><span /></button>
+          onClick={toggleSync} disabled={syncOn || busy || !user || status === 'needs-attention'}><span /></button>
       </div>
-      <button className="stg-row" onClick={() => togglePanel('sharing')} aria-expanded={openPanel === 'sharing'}>
+      <button className="stg-row" onClick={() => navigate('/settings/sharing')}>
         <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6" /><circle cx="18" cy="6" r="2.6" /><circle cx="18" cy="18" r="2.6" /><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6" /></svg></span>
         <span className="stg-text"><strong>Condivisioni</strong><small>Workspace owner: {ownerLabel}</small></span>
         {chevron}
@@ -255,12 +256,6 @@ export function Settings() {
       <p>Versione {__APP_VERSION__}</p>
       <p>{syncOn ? 'I dati sono salvati su questo dispositivo e sincronizzati con Tennis Tracker Cloud.' : 'I dati sono salvati solo su questo dispositivo.'}</p>
     </section>}
-    {openPanel === 'sharing' && <section className="stg-card stg-panel">
-      <h2>Condivisioni</h2>
-      <p>Workspace owner: {ownerLabel}</p>
-      {mapping?.remote_family_id && <p>Il tuo ruolo: {mapping.role === 'owner' ? 'proprietario' : 'membro'}</p>}
-    </section>}
-    {(openPanel === 'sharing' || invitationFlow) && <div className="stg-card stg-panel"><FamilyManager /></div>}
 
     {(syncError || conflicts.length > 0 || syncOn) && <section className="stg-card stg-panel">
       <h2>Sincronizzazione</h2>

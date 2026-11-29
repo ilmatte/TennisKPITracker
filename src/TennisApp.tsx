@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { persistSnapshotStorage } from './db/database';
 import './features/sports/sports.css';
 import AuthStatus from './features/auth/AuthStatus';
 import { useFamily } from './features/families/FamilyContextDefinition';
+import { inviteTokenFromHash, storePendingInviteToken } from './features/families/inviteLink';
+import './features/families/FamilyManager.css';
 import matchesNavIcon from './assets/icone/trasparente/512/partite.png';
 import matchesActiveIcon from './assets/icone/chiaro/256/partite.png';
 import tournamentsActiveIcon from './assets/icone/chiaro/256/tornei.png';
@@ -15,6 +17,7 @@ import homeActiveIcon from './assets/icone/scuro/512/home.png';
 import homeIcon from './assets/icone/trasparente/512/home.png';
 import settingsIcon from './assets/icone/trasparente/512/impostazioni.png';
 import settingsActiveIcon from './assets/icone/chiaro/256/impostazioni.png';
+import settingsActiveLightNavIcon from './assets/icone/scuro/256/impostazioni.png';
 import playersActiveIcon from './assets/icone/scuro/256/players.png';
 import clubsActiveIcon from './assets/icone/scuro/256/campo.png';
 import './design.css';
@@ -26,10 +29,13 @@ import { Clubs } from './screens/ClubsScreen';
 import { Tracker } from './screens/TrackerScreen';
 import { Dashboard } from './screens/StatisticsScreen';
 import { Settings } from './screens/SettingsScreen';
+import { Sharing } from './screens/SharingScreen';
+import { InviteAcceptance } from './screens/InviteScreen';
 
 export default function TennisApp() {
   const [online, setOnline] = useState(navigator.onLine);
   const location = useLocation();
+  const navigate = useNavigate();
   const { activeFamily, loading: workspaceLoading, error: workspaceError } = useFamily();
 
   useEffect(() => {
@@ -44,7 +50,18 @@ export default function TennisApp() {
     };
   }, []);
 
+  // Invitation link (`#invite=<token>`): keep the token for the session (it must survive the Google sign-in
+  // redirect), drop it from the URL and open the acceptance screen.
+  useEffect(() => {
+    const token = inviteTokenFromHash(location.hash);
+    if (!token) return;
+    storePendingInviteToken(token);
+    navigate('/invite', { replace: true });
+  }, [location.hash, navigate]);
+
   const tracking = location.pathname.startsWith('/match/');
+  const onInvite = location.pathname === '/invite';
+  const onSharing = location.pathname === '/settings/sharing';
   const onHome = location.pathname === '/';
   // Tornei is a section of Partite: same theme; its own item replaces Partite in the bottom bar.
   const onTournaments = location.pathname === '/tournaments';
@@ -55,8 +72,8 @@ export default function TennisApp() {
   const darkNav = onMatches || onSettings;
 
   // Screens that paint their own background down to the bottom edge, and the colour of the side bands.
-  const fullBleed = tracking || onMatches || onSettings || onPlayers || onClubs;
-  const shellTheme = tracking || onMatches || onSettings ? ' shell-dark' : onHome ? ' shell-light' : onPlayers || onClubs ? ' shell-soft' : '';
+  const fullBleed = tracking || onInvite || onMatches || onSettings || onSharing || onPlayers || onClubs;
+  const shellTheme = tracking || onInvite || onMatches || onSettings ? ' shell-dark' : onHome ? ' shell-light' : onPlayers || onClubs || onSharing ? ' shell-soft' : '';
 
   return <div className={`app-shell${fullBleed ? ' full-bleed' : ''}${shellTheme}`}>
     <header className="topbar">
@@ -87,9 +104,11 @@ export default function TennisApp() {
       <Route path="/match/:id" element={<Tracker />} />
       <Route path="/dashboard" element={<Dashboard />} />
       <Route path="/settings" element={<Settings />} />
+      <Route path="/settings/sharing" element={<Sharing />} />
+      <Route path="/invite" element={<InviteAcceptance />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes></main>
-    <nav className={`bottom-nav${tracking ? ' tracker-hidden' : ''}${darkNav ? ' nav-dark' : ''}`}>
+    <nav className={`bottom-nav${tracking || onInvite ? ' tracker-hidden' : ''}${darkNav ? ' nav-dark' : ''}`}>
       <NavLink to="/" end><img src={onHome ? homeActiveIcon : homeIcon} alt="" />Home</NavLink>
       <NavLink to="/dashboard"><img src={statisticsIcon} alt="" />Statistiche</NavLink>
       {/* Tornei, a section of Partite, replaces its item with its own, in the same icon style. */}
@@ -101,7 +120,7 @@ export default function TennisApp() {
         ? <NavLink to="/players"><img src={playersActiveIcon} alt="" />Giocatori</NavLink>
         : onClubs
           ? <NavLink to="/clubs"><img src={clubsActiveIcon} alt="" />Club</NavLink>
-          : <NavLink to="/settings"><img src={onSettings ? settingsActiveIcon : settingsIcon} alt="" />Impostazioni</NavLink>}
+          : <NavLink to="/settings"><img src={onSettings ? settingsActiveIcon : onSharing ? settingsActiveLightNavIcon : settingsIcon} alt="" />Impostazioni</NavLink>}
     </nav>
   </div>;
 }

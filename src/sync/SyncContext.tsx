@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db/database';
+import { clearLocalWorkspaceData, db } from '../db/database';
 import { useAuth } from '../features/auth/AuthContext';
 import { useFamily } from '../features/families/FamilyContextDefinition';
 import type { SyncConflict, SyncMapping } from '../types';
@@ -19,7 +19,8 @@ import type { ProvisionedSync, SyncRepository } from './contracts';
 import { SyncContext, type SyncContextValue } from './SyncContextDefinition';
 import { logTechnicalDiagnostic, normalizeUiError } from '../services/uiMessages';
 import { supabase } from '../services/supabase/client';
-import { listMyInvitations, type InvitationRef } from '../features/families/familySharingApi';
+import { leaveFamily as leaveRemoteFamily, listMyInvitations, type InvitationRef } from '../features/families/familySharingApi';
+import { readPendingInviteToken } from '../features/families/inviteLink';
 
 const EMPTY_CONFLICTS: SyncConflict[] = [];
 
@@ -195,8 +196,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   const activate = useCallback(async () => {
     // Activating with no membership creates an owner family, after which the invitation can no longer be used.
-    let pendingInvite = false;
-    try { pendingInvite = Boolean(sessionStorage.getItem('tennis-kpi-pending-invite')); } catch { /* No cached invitation. */ }
+    let pendingInvite = Boolean(readPendingInviteToken());
     if (!pendingInvite && supabase && user && isOnline()) {
       try {
         pendingInvite = (await listMyInvitations(supabase)).length > 0;
@@ -214,6 +214,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const syncNow = useCallback(() => performSync(false), [performSync]);
 
   const acceptInvitationAndSync = useCallback(async (invitation: InvitationRef): Promise<'needs-attention' | 'synced' | 'pending'> => {
+    // TODO(SPEC §7.1, open point): what happens to the invited person's local data when accepting (merged or kept
+    // separate) is still to be decided with product and backend. Today provisioning stops with 'needs-attention' when
+    // independent local data exists.
+    // TODO(SPEC §7.2, open point): an invited account already in another family is refused by the backend
+    // ("already owns a family" / "A family member cannot..."); whether to block it or ask to leave first is undecided.
     const acceptedFamilyId = await acceptInvitation(invitation);
     // A mapping left from a family this device used before (e.g. one deleted to accept the invitation) would block
     // the provisioning: start from a disabled state so the accepted family is mapped instead.
@@ -230,6 +235,22 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     if (current?.status === 'needs-attention') return 'needs-attention';
     return current?.status === 'synced' ? 'synced' : 'pending';
   }, [acceptInvitation, performSync, activeFamily, user]);
+
+  const leaveFamily = useCallback(async () => {
+    if (!supabase || !user || !activeFamily || !isOnline()) {
+      throw new Error('Accedi e connettiti a internet per lasciare la famiglia.');
+    }
+    const stored = await readSyncMapping();
+    if (!stored?.remote_family_id || stored.role !== 'member') {
+      throw new Error('Solo un collaboratore può lasciare la famiglia.');
+    }
+    await leaveRemoteFamily(supabase, stored.remote_family_id);
+    // No link to the family is left on this device: its data, queue, conflicts and sync state are removed and the
+    // sync is switched off, so nothing is sent to Supabase any more.
+    await clearLocalWorkspaceData(activeFamily.id);
+    await saveSyncMapping(makeDisabledState(activeFamily.id, user.id));
+    setActionError(null);
+  }, [activeFamily, user]);
 
   const resolveConflictAction = useCallback(async (id: string, choice: 'local' | 'remote') => {
     await resolveSyncConflict(id, choice);
@@ -333,10 +354,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     activate,
     syncNow,
     acceptInvitationAndSync,
+    leaveFamily,
     resolveConflict: resolveConflictAction,
   }), [
     effectiveMapping, status, busy, actionError, conflicts, activate, syncNow,
-    acceptInvitationAndSync, resolveConflictAction,
+    acceptInvitationAndSync, leaveFamily, resolveConflictAction,
   ]);
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }

@@ -41,7 +41,7 @@ describe('workspace ownership SQL guarantees', () => {
   it('lets an invited account find and accept invitations by its confirmed email, never while owning a family', () => {
     const list = functionBody(schema, 'list_my_family_invitations');
     expect(list).toMatch(/email_confirmed_at is not null/i);
-    expect(list).toMatch(/fi\.invited_email = current_email and fi\.accepted_at is null and fi\.expires_at > now\(\)/i);
+    expect(list).toMatch(/fi\.invited_email = current_email and fi\.accepted_at is null and fi\.declined_at is null\s+and fi\.expires_at > now\(\)/i);
     expect(list).not.toMatch(/token_hash/i);
 
     const byId = functionBody(schema, 'accept_family_invitation_by_id');
@@ -56,6 +56,29 @@ describe('workspace ownership SQL guarantees', () => {
     expect(functionBody(schema, 'create_family')).toMatch(/A pending invitation exists for this account/);
     expect(schema).toMatch(/grant execute on function public\.list_my_family_invitations\(\) to authenticated/i);
     expect(schema).toMatch(/grant execute on function public\.accept_family_invitation_by_id\(uuid\) to authenticated/i);
+  });
+
+  it('keeps declined invitations for the owner while they stop blocking or being accepted', () => {
+    expect(schema).toMatch(/declined_at timestamptz,/);
+    expect(functionBody(schema, 'create_family')).toMatch(/fi\.accepted_at is null and fi\.declined_at is null/);
+    for (const name of ['accept_family_invitation', 'accept_family_invitation_by_id']) {
+      expect(functionBody(schema, name)).toMatch(/invitation\.declined_at is not null/);
+    }
+    expect(functionBody(schema, 'list_family_invitations')).toMatch(/fi\.declined_at/);
+    const decline = functionBody(schema, 'decline_family_invitation');
+    expect(decline).toMatch(/invitation\.invited_email <> current_email/);
+    expect(decline).toMatch(/set declined_at = now\(\)/);
+    expect(decline).not.toMatch(/delete\s+from/i);
+  });
+
+  it('lets only a collaborator leave, and previews a link without revealing an unusable one', () => {
+    expect(functionBody(schema, 'leave_family')).toMatch(/fm\.user_id = auth\.uid\(\) and fm\.role = 'member'/);
+    const preview = functionBody(schema, 'get_family_invitation_preview');
+    expect(preview).toMatch(/'invalid'::text, null::uuid/);
+    expect(preview).not.toMatch(/token_hash text|insert|update|delete/i);
+    expect(schema).toMatch(/grant execute on function public\.get_family_invitation_preview\(text\) to anon, authenticated/i);
+    expect(functionBody(schema, 'list_family_members')).toMatch(/private\.is_family_member\(_family_id\)/);
+    expect(schema).toMatch(/revoke all on function private\.user_display_name\(uuid\) from public, anon, authenticated/i);
   });
 
   it('uses only version-checked RPC writes and a serialized, paginated change cursor', () => {

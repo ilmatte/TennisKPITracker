@@ -968,3 +968,36 @@ main { max-width: 1120px; }
 /* Profile button position on the homepage hero */
 .home-profile { right: 22px; top: 44px; }
 @media (min-width: 900px) { .home-profile { top: 24px; right: 32px; } }
+
+/* Design tokens of the Tennis KPI Tracker screens (SPEC Condivisioni §5). New screens use these instead of
+   repeating the values inline. */
+:root {
+  --tk-font: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --tk-navy: #0B2A5B;          /* primary text and surfaces */
+  --tk-blue: #17488F;          /* actions */
+  --tk-text-2: #5C6B85;        /* secondary text */
+  --tk-divider: #E3E8F2;
+  --tk-page: #F4F7FC;
+  --tk-surface-soft: #EEF3FB;
+  --tk-field-border: #CFDCF2;
+  --tk-lime: #C8F03A;          /* CTA background only, with navy text */
+  --tk-green: #1FA64A;
+  --tk-green-dark: #15803D;
+  --tk-red: #C9353B;
+  --tk-red-text: #A3262C;
+  --tk-red-text-strong: #B3262C;
+  --tk-red-bg: #FFE9EA;
+  --tk-red-bg-soft: #FFF1F1;
+  --tk-amber-bg: #FFF4D6;
+  --tk-amber-text: #7A5300;
+  --tk-radius-card: 22px;
+  --tk-radius-sheet: 28px;
+  --tk-radius-field: 14px;
+  --tk-shadow-card: 0 8px 24px rgba(11, 42, 91, .12);
+  --tk-fs-page-title: 30px;    /* weight 800 */
+  --tk-fs-card-title: 16px;    /* weight 800 */
+  --tk-fs-row-name: 15px;      /* weight 800 */
+  --tk-fs-secondary: 12.5px;   /* weight 500 */
+  --tk-fs-body: 14px;          /* 13–14, weight 500 */
+  --tk-fs-badge: 10.5px;       /* weight 800, letter-spacing .05em */
+}

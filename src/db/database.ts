@@ -231,6 +231,23 @@ export async function ensureLocalWorkspace(): Promise<Family> {
   });
 }
 
+/**
+ * Empties the local workspace after leaving a remote family: its sports data, the cached membership and invitations,
+ * the pending sync operations and conflicts, and every sync metadata record (mapping, record baselines, lease).
+ * The workspace itself stays, so the app keeps working locally, with no link left to the family.
+ */
+export async function clearLocalWorkspaceData(familyId: string): Promise<void> {
+  const familyTables = [
+    db.players, db.clubs, db.tournaments, db.matches, db.sets, db.games, db.points,
+    db.family_members, db.family_invitations, db.syncQueue, db.syncConflicts,
+  ] as const;
+  await db.transaction('rw', [...familyTables, db.syncMetadata], async () => {
+    await Promise.all(familyTables.map(table => (table as Table<{ family_id: string }, unknown>)
+      .where('family_id').equals(familyId).delete()));
+    await db.syncMetadata.clear();
+  });
+}
+
 export async function persistSnapshotStorage(): Promise<void> {
   if (navigator.storage?.persist) {
     try { await navigator.storage.persist(); } catch { /* Storage persistence is optional. */ }

@@ -12,6 +12,8 @@ export interface SyncContextValue {
   activate: () => Promise<SyncResult | null>;
   syncNow: () => Promise<SyncResult | null>;
   acceptInvitationAndSync: (invitation: InvitationRef) => Promise<'needs-attention' | 'synced' | 'pending'>;
+  /** A collaborator leaves the remote family: local data of the family is removed and the sync switched off. */
+  leaveFamily: () => Promise<void>;
   resolveConflict: (id: string, choice: 'local' | 'remote') => Promise<void>;
 }
 
