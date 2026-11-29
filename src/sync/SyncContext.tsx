@@ -191,7 +191,16 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
   }, [activeFamily, user]);
 
-  const activate = useCallback(() => performSync(true), [performSync]);
+  const activate = useCallback(async () => {
+    // Activating with no membership creates an owner family, after which the invitation can no longer be used.
+    let pendingInvite = false;
+    try { pendingInvite = Boolean(sessionStorage.getItem('tennis-kpi-pending-invite')); } catch { /* No cached invitation. */ }
+    if (pendingInvite) {
+      setActionError('Hai un invito in sospeso: accettalo prima di attivare la sincronizzazione.');
+      return null;
+    }
+    return performSync(true);
+  }, [performSync]);
   const syncNow = useCallback(() => performSync(false), [performSync]);
 
   const acceptInvitationAndSync = useCallback(async (token: string): Promise<'needs-attention' | 'synced' | 'pending'> => {

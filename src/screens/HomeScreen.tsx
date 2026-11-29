@@ -21,7 +21,10 @@ export function HomeRoute() {
   const location = useLocation();
   let pendingInvite = false;
   try { pendingInvite = Boolean(sessionStorage.getItem('tennis-kpi-pending-invite')); } catch { /* Continue without a cached invitation. */ }
-  if (new URLSearchParams(location.hash.slice(1)).has('invite') || pendingInvite) return <Navigate to="/settings" replace />;
+  // Keep the hash: it carries the invitation token, read by FamilyManager once Settings is shown.
+  if (new URLSearchParams(location.hash.slice(1)).has('invite') || pendingInvite) {
+    return <Navigate to={{ pathname: '/settings', hash: location.hash }} replace />;
+  }
   return <DashboardHome />;
 }
 
