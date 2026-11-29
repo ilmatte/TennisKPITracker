@@ -451,6 +451,10 @@ begin
     pgcrypto_schema, raw_token, 'UTF8', 'sha256', 'hex'
   ) into raw_token_hash;
 
+  -- A new invitation replaces the pending ones for the same address: only the latest link stays valid.
+  delete from public.family_invitations fi
+  where fi.family_id = _family_id and fi.invited_email = normalized_email and fi.accepted_at is null;
+
   insert into public.family_invitations (
     id, family_id, invited_email, invited_by, token_hash, expires_at
   )
@@ -527,6 +531,47 @@ begin
 end;
 $$;
 
+-- Pending (not accepted) invitations of a family, for its owner only. token_hash is never returned:
+-- the table itself stays unreadable by clients.
+create function public.list_family_invitations(_family_id uuid)
+returns table (id uuid, invited_email text, expires_at timestamptz, created_at timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null or not private.is_family_owner(_family_id) then
+    raise exception 'Only the family owner can list invitations';
+  end if;
+  return query
+    select fi.id, fi.invited_email, fi.expires_at, fi.created_at
+    from public.family_invitations fi
+    where fi.family_id = _family_id and fi.accepted_at is null
+    order by fi.created_at desc;
+end;
+$$;
+
+create function public.revoke_family_invitation(_invitation_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  invitation_family_id uuid;
+begin
+  select fi.family_id into invitation_family_id
+  from public.family_invitations fi
+  where fi.id = _invitation_id and fi.accepted_at is null;
+  if auth.uid() is null or invitation_family_id is null or not private.is_family_owner(invitation_family_id) then
+    raise exception 'Invitation not found';
+  end if;
+  delete from public.family_invitations fi
+  where fi.id = _invitation_id and fi.accepted_at is null;
+end;
+$$;
+
 create function public.delete_family(_family_id uuid)
 returns void
 language plpgsql
@@ -594,6 +639,8 @@ revoke all on function private.is_family_owner(uuid) from public, anon;
 revoke all on function public.create_family(uuid, text) from public, anon;
 revoke all on function public.create_family_invitation(uuid, uuid, text) from public, anon;
 revoke all on function public.accept_family_invitation(text) from public, anon;
+revoke all on function public.list_family_invitations(uuid) from public, anon;
+revoke all on function public.revoke_family_invitation(uuid) from public, anon;
 revoke all on function public.delete_family(uuid) from public, anon;
 revoke all on function public.revoke_family_member(uuid, uuid) from public, anon;
 grant execute on function private.is_family_member(uuid) to authenticated;
@@ -601,6 +648,8 @@ grant execute on function private.is_family_owner(uuid) to authenticated;
 grant execute on function public.create_family(uuid, text) to authenticated;
 grant execute on function public.create_family_invitation(uuid, uuid, text) to authenticated;
 grant execute on function public.accept_family_invitation(text) to authenticated;
+grant execute on function public.list_family_invitations(uuid) to authenticated;
+grant execute on function public.revoke_family_invitation(uuid) to authenticated;
 grant execute on function public.delete_family(uuid) to authenticated;
 grant execute on function public.revoke_family_member(uuid, uuid) to authenticated;
 

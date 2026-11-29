@@ -50,9 +50,21 @@
   overflow-wrap: anywhere;
 }
 
-.family-member .danger {
+.family-member .danger,
+.family-member .secondary {
   min-height: 34px;
   padding-inline: 8px;
+}
+
+.family-row-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.family-member small {
+  font-size: 11px;
 }
 
 .family-feedback.error {

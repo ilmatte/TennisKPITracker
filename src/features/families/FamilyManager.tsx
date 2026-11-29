@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { useSync } from '../../sync/SyncContextDefinition';
+import FamilySharing from './FamilySharing';
 import './FamilyManager.css';
 import { logTechnicalDiagnostic, normalizeUiError } from '../../services/uiMessages';
 
@@ -43,16 +44,17 @@ export default function FamilyManager() {
     }
   }
 
-  return (
-    <section className="settings-section family-manager">
+  return (<>
+    {(inviteToken || message) && <section className="settings-section family-manager">
       <h2>Invito alla condivisione</h2>
       {error && <p className="family-feedback error" role="alert">{error}</p>}
       {message && <p className="family-feedback" role="status">{message}</p>}
-      {inviteToken ? <form className="family-invite-form" onSubmit={submitAcceptance}>
+      {inviteToken && <form className="family-invite-form" onSubmit={submitAcceptance}>
         {!user && <p>Accedi con l’account Google invitato, poi conferma l’accettazione.</p>}
         <label>Token invito<input value={inviteToken} onChange={event => setInviteToken(event.target.value)} required /></label>
         <button className="primary wide" disabled={pending || !user || !navigator.onLine}>Accetta invito</button>
-      </form> : <p className="cloud-state">Non è presente un invito da accettare.</p>}
-    </section>
-  );
+      </form>}
+    </section>}
+    {!inviteToken && <FamilySharing />}
+  </>);
 }
