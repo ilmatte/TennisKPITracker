@@ -12,6 +12,33 @@
 --                                     never changes past matches.
 begin;
 
+-- 0. Fix: initial_schema.sql named both the column check on matches.first_server and the table check
+--    (status_id = 1 or first_server is not null) matches_first_server_check, which makes a fresh install fail on recent
+--    Postgres versions. The table check is now matches_first_server_status_check: rename it where it still has the old
+--    name (or an auto-generated one), so existing databases match the schema file.
+do $$
+declare
+  current_name name;
+begin
+  if not exists (
+    select 1 from pg_catalog.pg_constraint
+    where conrelid = 'public.matches'::regclass and conname = 'matches_first_server_status_check'
+  ) then
+    select c.conname into current_name
+    from pg_catalog.pg_constraint c
+    where c.conrelid = 'public.matches'::regclass
+      and c.contype = 'c'
+      and pg_catalog.pg_get_constraintdef(c.oid) ilike '%status_id = 1%first_server IS NOT NULL%'
+    limit 1;
+    if current_name is not null then
+      execute pg_catalog.format(
+        'alter table public.matches rename constraint %I to matches_first_server_status_check', current_name
+      );
+    end if;
+  end if;
+end;
+$$;
+
 -- 1. Opponents of the family's players. Synced like players and clubs (version, deleted = soft delete).
 create table if not exists public.opponents (
   id uuid primary key,
@@ -311,35 +338,49 @@ $$;
 --    The id is deterministic, md5(family_id || ':' || lower(btrim(name)))::uuid, so running the migration twice (or an
 --    app doing the same conversion locally) produces the same opponent instead of a duplicate.
 --    ranking_id = the ranking of the most recent match against that opponent.
+--    Soft-deleted matches are skipped: they would only create opponents nobody can see a match against.
 --    Every row written here goes through the sync log (sync_changes), so all devices receive it with the next pull.
 do $$
 declare
   fam record;
   opp record;
   m record;
+  opp_name text;
   new_revision bigint;
   row_json jsonb;
 begin
   for fam in
     select distinct ma.family_id
     from public.matches ma
-    where ma.opponent_id is null and length(btrim(ma.opponent)) > 0
+    where ma.opponent_id is null and not ma.deleted and length(btrim(ma.opponent)) > 0
   loop
     -- Opponents missing for this family.
     for opp in
       select distinct on (lower(btrim(ma.opponent)))
         md5(ma.family_id::text || ':' || lower(btrim(ma.opponent)))::uuid as id,
-        btrim(ma.opponent) as name,
+        lower(btrim(ma.opponent)) as normalized_name,
         ma.opponent_ranking_snapshot as ranking_id
       from public.matches ma
       where ma.family_id = fam.family_id
         and ma.opponent_id is null
+        and not ma.deleted
         and length(btrim(ma.opponent)) > 0
       order by lower(btrim(ma.opponent)), ma.match_date desc, ma.created_at desc
     loop
       if not exists (select 1 from public.opponents o where o.id = opp.id) then
+        -- Name: the most recent spelling with a capital letter (« marco gialli » typed in a hurry does not win over
+        -- «Marco Gialli»), else the most recent one. The app's local conversion (src/features/opponents) does the same.
+        select btrim(ma.opponent) into opp_name
+        from public.matches ma
+        where ma.family_id = fam.family_id
+          and ma.opponent_id is null
+          and not ma.deleted
+          and lower(btrim(ma.opponent)) = opp.normalized_name
+        order by (btrim(ma.opponent) = lower(btrim(ma.opponent))), ma.match_date desc, ma.created_at desc
+        limit 1;
+
         insert into public.opponents as inserted (id, family_id, name, ranking_id)
-        values (opp.id, fam.family_id, opp.name, opp.ranking_id)
+        values (opp.id, fam.family_id, opp_name, opp.ranking_id)
         returning pg_catalog.to_jsonb(inserted) into row_json;
 
         update public.families set sync_revision = sync_revision + 1
@@ -355,6 +396,7 @@ begin
       from public.matches ma
       where ma.family_id = fam.family_id
         and ma.opponent_id is null
+        and not ma.deleted
         and length(btrim(ma.opponent)) > 0
     loop
       update public.matches as target

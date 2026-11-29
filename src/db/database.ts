@@ -5,6 +5,7 @@ import { PLAYER_AGE_CATEGORIES } from '../features/players/ageCategories';
 import { FITP_RANKINGS, migrateLegacyPlayerRanking } from '../features/players/fitpRankings';
 import { STATUS, STATUSES, migrateLegacyStatus } from '../features/statuses/statuses';
 import { withDerivedGameStatuses, withDerivedSetStatuses } from '../features/scoring/setStatuses';
+import { convertLegacyOpponents } from '../features/opponents/opponents';
 import type {
   Club,
   Family,
@@ -13,6 +14,7 @@ import type {
   FitpRanking,
   Game,
   Match,
+  Opponent,
   Player,
   Point,
   PointType,
@@ -32,6 +34,7 @@ export class TennisDatabase extends Dexie {
   family_invitations!: EntityTable<FamilyInvitation, 'id'>;
   players!: EntityTable<Player, 'id'>;
   clubs!: EntityTable<Club, 'id'>;
+  opponents!: EntityTable<Opponent, 'id'>;
   tournaments!: EntityTable<Tournament, 'id'>;
   matches!: EntityTable<Match, 'id'>;
   sets!: EntityTable<TennisSet, 'id'>;
@@ -139,6 +142,12 @@ export class TennisDatabase extends Dexie {
         game.status_id = statusById.get(game.id) ?? game.status_id ?? STATUS.upcoming;
       });
     });
+    // v21: opponents (anagrafica avversari, family data synchronized like clubs) and matches.opponent_id (not indexed).
+    // Mirrors supabase/initial_schema.sql. The upgrade recovers the opponents of the matches stored on this device, with
+    // the same deterministic ids as supabase/migrations/20261129_opponents.sql (see convertLegacyOpponents).
+    this.version(21).stores({
+      opponents: 'id, family_id, name, updated_at, deleted',
+    }).upgrade(recoverLegacyOpponents);
     // Reference tables are written every time the database opens, whatever version the device came from.
     this.on('ready', database => seedReferenceTables(database as TennisDatabase));
   }
@@ -158,6 +167,37 @@ async function migrateLegacyMatchStores(transaction: Transaction): Promise<void>
     conflict.local_payload = migrateLegacyMatchColumns(conflict.local_payload);
     conflict.remote_payload = migrateLegacyMatchColumns(conflict.remote_payload);
   });
+}
+
+/** Creates the opponents of the matches stored on this device that have none yet, links those matches to them and
+ *  queues both for synchronization, like any other local change. Idempotent: matches already linked are skipped and
+ *  existing opponents are reused. When the workspace is synchronized the id is computed from the remote family id, so
+ *  it is the one the Supabase migration gives to the same opponent: the server copy and the local one coincide. */
+export async function recoverLegacyOpponents(transaction: Transaction): Promise<void> {
+  const [matches, opponents, syncState] = await Promise.all([
+    transaction.table('matches').toArray() as Promise<Match[]>,
+    transaction.table('opponents').toArray() as Promise<Opponent[]>,
+    transaction.table('syncMetadata').get('sync-state') as Promise<SyncMetadata | undefined>,
+  ]);
+  const mapping = syncState?.value.kind === 'mapping' ? syncState.value : null;
+  const idFamilyFor = (localFamilyId: string) =>
+    mapping?.local_family_id === localFamilyId && mapping.remote_family_id ? mapping.remote_family_id : localFamilyId;
+  const now = new Date().toISOString();
+  const converted = convertLegacyOpponents(matches, new Set(opponents.map(opponent => opponent.id)), idFamilyFor, now);
+  if (!converted.matches.length) return;
+  const queued = (entity_type: SyncOperation['entity_type'], record: Opponent | Match): SyncOperation => {
+    const id = crypto.randomUUID();
+    return {
+      id, operation_id: id, family_id: record.family_id, entity_type, entity_id: record.id, operation: 'upsert',
+      payload: record, created_at: now, attempts: 0,
+    };
+  };
+  await transaction.table('opponents').bulkAdd(converted.opponents);
+  await transaction.table('matches').bulkPut(converted.matches);
+  await transaction.table('syncQueue').bulkAdd([
+    ...converted.opponents.map(opponent => queued('opponents', opponent)),
+    ...converted.matches.map(match => queued('matches', match)),
+  ]);
 }
 
 /** Converts the free-text ranking of stored players, and of the player records carried by pending sync operations and
@@ -238,7 +278,7 @@ export async function ensureLocalWorkspace(): Promise<Family> {
  */
 export async function clearLocalWorkspaceData(familyId: string): Promise<void> {
   const familyTables = [
-    db.players, db.clubs, db.tournaments, db.matches, db.sets, db.games, db.points,
+    db.players, db.clubs, db.opponents, db.tournaments, db.matches, db.sets, db.games, db.points,
     db.family_members, db.family_invitations, db.syncQueue, db.syncConflicts,
   ] as const;
   await db.transaction('rw', [...familyTables, db.syncMetadata], async () => {

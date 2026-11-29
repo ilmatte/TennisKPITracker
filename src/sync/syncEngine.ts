@@ -4,6 +4,7 @@ import type {
   Club,
   Game,
   Match,
+  Opponent,
   Player,
   Point,
   SyncConflict,
@@ -28,7 +29,7 @@ const INITIAL_COMPLETE = '__complete__';
 const LEASE_DURATION_MS = 60_000;
 const LEASE_RENEWAL_MS = 15_000;
 const runLocks = new Map<string, Promise<SyncResult>>();
-type SportsRecord = Player | Club | Tournament | Match | TennisSet | Game | Point;
+type SportsRecord = Player | Club | Opponent | Tournament | Match | TennisSet | Game | Point;
 
 export interface SyncResult {
   status: SyncMapping['status'];
@@ -42,6 +43,7 @@ function storeFor(type: SyncEntityType): Table {
   switch (type) {
     case 'players': return db.players;
     case 'clubs': return db.clubs;
+    case 'opponents': return db.opponents;
     case 'tournaments': return db.tournaments;
     case 'matches': return db.matches;
     case 'sets': return db.sets;
@@ -127,7 +129,7 @@ async function withSyncLock<T>(localFamilyId: string, operation: () => Promise<T
 }
 
 function allSportsStores() {
-  return [db.players, db.clubs, db.tournaments, db.matches, db.sets, db.games, db.points];
+  return [db.players, db.clubs, db.opponents, db.tournaments, db.matches, db.sets, db.games, db.points];
 }
 
 function getVersion(payload: unknown): number {
@@ -407,7 +409,10 @@ function dependenciesOf(type: SyncEntityType, payload: SportsRecord): [SyncEntit
     case 'tournaments': return [['clubs', (payload as Tournament).club_id]];
     case 'matches': {
       const match = payload as Match;
-      return match.tournament_id ? [['players', match.player_id], ['tournaments', match.tournament_id]] : [['players', match.player_id]];
+      const dependencies: [SyncEntityType, string][] = [['players', match.player_id]];
+      if (match.tournament_id) dependencies.push(['tournaments', match.tournament_id]);
+      if (match.opponent_id) dependencies.push(['opponents', match.opponent_id]);
+      return dependencies;
     }
     case 'sets': return [['matches', (payload as TennisSet).match_id]];
     case 'games': return [['sets', (payload as Game).set_id]];

@@ -215,7 +215,7 @@ create table public.matches (
   games_to_win_set integer not null default 4 check (games_to_win_set in (4, 6)),
   short_set_tiebreak_at integer not null default 3 check (short_set_tiebreak_at in (3, 4)),
   deuce_single_point boolean not null default true,
-  -- Who serves first: null only while the match is upcoming (chosen when it is started), see matches_first_server_check.
+  -- Who serves first: null only while the match is upcoming (chosen when it is started), see matches_first_server_status_check.
   first_server text check (first_server in ('player', 'opponent')),
   result text,
   -- Match clock: when the match was started (or, for matches created before scheduling existed, its first point), and the
@@ -232,7 +232,7 @@ create table public.matches (
   status_id smallint not null
     constraint matches_status_id_fkey references public.statuses(id)
     constraint matches_status_id_check check (status_id in (1, 2, 3)),
-  constraint matches_first_server_check check (status_id = 1 or first_server is not null),
+  constraint matches_first_server_status_check check (status_id = 1 or first_server is not null),
   unique (family_id, id),
   foreign key (family_id, player_id)
     references public.players(family_id, id)

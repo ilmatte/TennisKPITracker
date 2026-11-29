@@ -27,7 +27,7 @@ describe('local database initialization', () => {
     await resetLocalDatabaseOnce();
     await db.open();
 
-    expect(db.verno).toBe(20);
+    expect(db.verno).toBe(21);
     expect(db.tables.map(table => table.name)).toEqual([
       'families',
       'family_members',
@@ -46,6 +46,7 @@ describe('local database initialization', () => {
       'tournaments',
       'statuses',
       'fitp_rankings',
+      'opponents',
     ]);
     expect(db.sets.schema.indexes.find(index => index.name === '[match_id+set_number]')?.unique).toBe(true);
     expect(db.games.schema.indexes.find(index => index.name === '[set_id+game_number]')?.unique).toBe(true);

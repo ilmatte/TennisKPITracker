@@ -26,11 +26,11 @@ function localFamily(id: string, created_at = now): Family {
 beforeEach(async () => {
   await db.transaction('rw', [
     db.families, db.family_members, db.family_invitations,
-    db.players, db.clubs, db.tournaments, db.matches, db.sets, db.games, db.points, db.syncQueue,
+    db.players, db.clubs, db.opponents, db.tournaments, db.matches, db.sets, db.games, db.points, db.syncQueue,
   ], async () => {
     await Promise.all([
       db.families.clear(), db.family_members.clear(), db.family_invitations.clear(),
-      db.players.clear(), db.clubs.clear(), db.tournaments.clear(), db.matches.clear(), db.sets.clear(), db.games.clear(),
+      db.players.clear(), db.clubs.clear(), db.opponents.clear(), db.tournaments.clear(), db.matches.clear(), db.sets.clear(), db.games.clear(),
       db.points.clear(), db.syncQueue.clear(),
     ]);
   });
@@ -217,6 +217,7 @@ describe('automatic local workspace', () => {
     const savedPlayer = await db.players.toCollection().first();
     await user.selectOptions(screen.getByLabelText('Giocatore'), savedPlayer!.id);
     await user.type(screen.getByLabelText('Avversario'), 'Avversaria');
+    await user.click(screen.getByRole('option', { name: 'Crea «Avversaria» come nuovo avversario' }));
     await user.click(screen.getByRole('button', { name: /Avanti/ }));
     // Step 3: rules.
     await user.selectOptions(screen.getByLabelText('Game per vincere il set'), '6');
@@ -229,7 +230,11 @@ describe('automatic local workspace', () => {
     const savedTournament = await db.tournaments.toCollection().first();
     expect(savedClub).toMatchObject({ name: 'TC Lambrate' });
     expect(savedTournament).toMatchObject({ name: 'Torneo di primavera', club_id: savedClub!.id, age_category_id: 2 });
-    expect(savedMatch).toMatchObject({ tournament_id: savedTournament!.id, opponent: 'Avversaria', games_to_win_set: 6 });
+    const savedOpponent = await db.opponents.toCollection().first();
+    expect(savedOpponent).toMatchObject({ name: 'Avversaria', club: '', ranking_id: null });
+    expect(savedMatch).toMatchObject({
+      tournament_id: savedTournament!.id, opponent: 'Avversaria', opponent_id: savedOpponent!.id, games_to_win_set: 6,
+    });
     expect(await db.matches.get(savedMatch!.id)).toEqual(savedMatch);
     expect(savedMatch?.family_id).toBe(screen.getByTestId('active-workspace').textContent);
     const set: TennisSet = {

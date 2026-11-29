@@ -17,6 +17,11 @@ import type {
 import type { ApplyRecordResult, RemoteChange, RemoteFamily, SyncRepository } from './contracts';
 import { markSyncFailure, recordQueueFailure, runSync } from './syncEngine';
 import { readRecordBaseline, saveSyncMapping } from './syncState';
+import { createMatch, createTournament } from '../db/sportsMutations';
+import { searchOpponents } from '../features/opponents/useOpponentRows';
+import { legacyOpponentId } from '../features/opponents/opponents';
+import { recoverLegacyOpponents } from '../db/database';
+import { writeRecordBaseline } from './syncState';
 
 const localFamilyId = 'local-family';
 const remoteFamilyId = 'remote-family';
@@ -36,7 +41,7 @@ class FakeSyncRepository implements SyncRepository {
   memberships: FamilyMember[] = [];
 
   constructor() {
-    for (const type of ['players', 'clubs', 'tournaments', 'matches', 'sets', 'games', 'points'] as const) {
+    for (const type of ['players', 'clubs', 'opponents', 'tournaments', 'matches', 'sets', 'games', 'points'] as const) {
       this.records.set(type, new Map());
     }
   }
@@ -199,16 +204,23 @@ function queue(type: SyncEntityType, record: { id: string; version: number; fami
 
 beforeEach(async () => {
   await db.transaction('rw', [
-    db.families, db.family_members, db.family_invitations, db.players, db.clubs, db.tournaments, db.matches,
+    db.families, db.family_members, db.family_invitations, db.players, db.clubs, db.opponents, db.tournaments, db.matches,
     db.sets, db.games, db.points, db.syncQueue, db.syncMetadata, db.syncConflicts,
   ], async () => {
     await Promise.all([
       db.families.clear(), db.family_members.clear(), db.family_invitations.clear(),
-      db.players.clear(), db.clubs.clear(), db.tournaments.clear(), db.matches.clear(), db.sets.clear(), db.games.clear(),
+      db.players.clear(), db.clubs.clear(), db.opponents.clear(), db.tournaments.clear(), db.matches.clear(), db.sets.clear(), db.games.clear(),
       db.points.clear(), db.syncQueue.clear(), db.syncMetadata.clear(), db.syncConflicts.clear(),
     ]);
   });
 });
+
+async function clearDevice() {
+  await Promise.all([
+    db.families, db.family_members, db.players, db.clubs, db.opponents, db.tournaments, db.matches, db.sets, db.games,
+    db.points, db.syncQueue, db.syncMetadata, db.syncConflicts,
+  ].map(table => (table as { clear: () => Promise<void> }).clear()));
+}
 
 describe('sync engine', () => {
   it('downloads all entities in dependency order and preserves sport IDs while mapping family IDs', async () => {
@@ -452,6 +464,79 @@ describe('sync engine', () => {
     expect(resumed.status).toBe('synced');
     expect(await db.players.count()).toBe(201);
     expect(state.initial_download_complete).toBe(true);
+  });
+
+  it('uploads a new opponent before its match, and a collaborator finds it in the search after syncing', async () => {
+    const remote = new FakeSyncRepository();
+    // Device A (owner): a match against a new opponent, created by the wizard in one transaction.
+    await db.families.add({ id: localFamilyId, name: 'Tennis', created_at: now, updated_at: now, created_by: null, local_only: false });
+    const player = localPlayer();
+    await db.players.add(player);
+    await db.syncQueue.add(queue('players', player));
+    const { tournament } = await createTournament(localFamilyId, { name: 'Open', age_category_id: 5, start_date: '2026-03-01' },
+      { create: { name: 'TC Lambrate', city: '', surface: null } });
+    const match = await createMatch(localFamilyId, {
+      tournament_id: tournament.id, match_date: '2026-03-02', player_id: player.id, opponent: '', opponent_ranking_snapshot: null,
+      number_of_sets: 3, last_set_type: 'super-tiebreak', super_tiebreak_target: 10, tiebreak_target: 7, games_to_win_set: 4,
+      short_set_tiebreak_at: 3, deuce_single_point: true, first_server: null, status_id: 1,
+    }, { create: { name: 'Marco Gialli', club: 'TC Lambrate', ranking_id: 6 } });
+    const owner = mapping({ initial_download_complete: true });
+    await saveSyncMapping(owner);
+
+    expect((await runSync(remote, owner, 0)).status).toBe('synced');
+    // The opponent goes up before the match that points to it (deferred FK on Supabase, one transaction per record).
+    expect(remote.calls).toEqual(['players', 'clubs', 'opponents', 'tournaments', 'matches']);
+    const [uploaded] = [...remote.records.get('opponents')!.values()];
+    expect(uploaded).toMatchObject({ id: match.opponent_id, family_id: remoteFamilyId, name: 'Marco Gialli', ranking_id: 6, version: 1 });
+
+    // Device B (collaborator): a fresh local workspace with its own id, mapped to the same remote family.
+    await clearDevice();
+    const collaborator = mapping({ local_family_id: 'collaborator-local', user_id: 'member-id', role: 'member' });
+    await saveSyncMapping(collaborator);
+    expect((await runSync(remote, collaborator, remote.revision)).status).toBe('synced');
+    const opponents = await db.opponents.where('family_id').equals('collaborator-local').toArray();
+    const rows = opponents.map(opponent => ({ opponent, matchCount: 0, lastMatchDate: null }));
+    expect(searchOpponents(rows, 'GIAL').map(row => row.opponent.name)).toEqual(['Marco Gialli']);
+    expect(searchOpponents(rows, 'lambrate').map(row => row.opponent.id)).toEqual([match.opponent_id]);
+    expect(await db.matches.get(match.id)).toMatchObject({ family_id: 'collaborator-local', opponent_id: match.opponent_id });
+  });
+
+  it('reconciles the local recovery of old opponents with the server migration without conflicts or duplicates', async () => {
+    const remote = new FakeSyncRepository();
+    // An old match, already synchronized at version 1, without opponent_id.
+    const match: Match = {
+      id: 'match-old', family_id: localFamilyId, match_date: '2026-02-01', player_id: 'player-id', player_ranking_snapshot: 7,
+      opponent: 'Marco Gialli', opponent_ranking_snapshot: 6, number_of_sets: 3, last_set_type: 'normal', super_tiebreak_target: 10,
+      tiebreak_target: 7, games_to_win_set: 4, deuce_single_point: true, first_server: 'player', status_id: 3,
+      created_at: now, updated_at: now, version: 1, deleted: false,
+    };
+    await db.players.add(localPlayer());
+    await db.matches.add(match);
+    await writeRecordBaseline('players', 'player-id', 1);
+    await writeRecordBaseline('matches', match.id, 1);
+    const state = mapping({ initial_download_complete: true });
+    await saveSyncMapping(state);
+    // The device recovers its opponents (Dexie v21 upgrade): queued opponent v1 and match v2.
+    await db.transaction('rw', [db.matches, db.opponents, db.syncQueue, db.syncMetadata], transaction => recoverLegacyOpponents(transaction));
+    const opponentId = legacyOpponentId(remoteFamilyId, 'Marco Gialli');
+    expect(await db.syncQueue.count()).toBe(2);
+
+    // Meanwhile the Supabase migration produced the same rows, with the same deterministic id, in the change log.
+    const serverOpponent = { id: opponentId, family_id: remoteFamilyId, name: 'Marco Gialli', club: '', ranking_id: 6, created_at: now, updated_at: now, version: 1, deleted: false };
+    const serverMatch = { ...match, family_id: remoteFamilyId, opponent_id: opponentId, version: 2, updated_at: '2026-03-02T00:00:00.000Z' };
+    remote.records.get('opponents')!.set(opponentId, serverOpponent);
+    remote.records.get('matches')!.set(match.id, serverMatch);
+    remote.changes.push(
+      { revision: 1, entity_type: 'opponents', entity_id: opponentId, payload: serverOpponent },
+      { revision: 2, entity_type: 'matches', entity_id: match.id, payload: serverMatch },
+    );
+    remote.revision = 2;
+
+    const result = await runSync(remote, state, remote.revision);
+    expect(result).toMatchObject({ status: 'synced', conflicts: [], pending: 0, uploaded: 0 });
+    expect(await db.opponents.toArray()).toMatchObject([{ id: opponentId, family_id: localFamilyId, version: 1 }]);
+    expect(await db.matches.get(match.id)).toMatchObject({ opponent_id: opponentId, version: 2 });
+    expect(remote.calls).toEqual([]);
   });
 
   it('simulates snapshot consistency and subsequent changes across two devices', async () => {

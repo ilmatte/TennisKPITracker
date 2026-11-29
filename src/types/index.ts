@@ -91,6 +91,23 @@ export interface Club {
   deleted: boolean;
 }
 
+/** Opponent of the family's players (anagrafica avversari, family data synchronized like clubs), chosen or created
+ *  in the "Nuova partita" wizard. ranking_id is the opponent's CURRENT FITP ranking; the ranking each match was played
+ *  with stays frozen in Match.opponent_ranking_snapshot. */
+export interface Opponent {
+  id: UUID;
+  family_id: UUID;
+  name: string;
+  /** Club of the opponent, free text ('' when not specified): often not one of the family's clubs. */
+  club: string;
+  /** FK to fitp_rankings.id, null when not specified. */
+  ranking_id: number | null;
+  created_at: string;
+  updated_at: string;
+  version: number;
+  deleted: boolean;
+}
+
 /** Tournament the family takes part in (family data, synchronized like clubs). Every new match belongs to one. */
 export interface Tournament {
   id: UUID;
@@ -146,7 +163,10 @@ export interface Match {
   /** FK to fitp_rankings.id: the player's FITP ranking when the match was created. A historical snapshot, not changed
    *  by later updates of the player's ranking; null when the player had no ranking. */
   player_ranking_snapshot: number | null;
+  /** The opponent's name frozen when the match was created (kept for the match history and for older app versions). */
   opponent: string;
+  /** FK to opponents.id: the opponent in the anagrafica. Null/missing only for matches created by older app versions. */
+  opponent_id?: UUID | null;
   /** FK to fitp_rankings.id: the opponent's FITP ranking, chosen when the match is created; null when not specified. */
   opponent_ranking_snapshot?: number | null;
   /** FK to tournaments.id. Null only for matches created before tournaments existed. */
@@ -245,7 +265,7 @@ export interface SyncOperation {
   id: UUID;
   operation_id?: UUID;
   family_id: UUID;
-  entity_type: 'players' | 'clubs' | 'tournaments' | 'matches' | 'sets' | 'games' | 'points';
+  entity_type: 'players' | 'clubs' | 'opponents' | 'tournaments' | 'matches' | 'sets' | 'games' | 'points';
   entity_id: UUID;
   operation: 'upsert' | 'delete';
   payload: unknown;

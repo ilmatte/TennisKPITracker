@@ -3,6 +3,7 @@ import type {
   Club,
   Game,
   Match,
+  Opponent,
   Player,
   Point,
   ScoredPoint,
@@ -169,19 +170,37 @@ export async function updatePlayer(
 }
 
 export type MatchChanges = Pick<Match,
-  'match_date' | 'player_id' | 'opponent' | 'opponent_ranking_snapshot' |
+  'match_date' | 'player_id' | 'opponent' | 'opponent_id' | 'opponent_ranking_snapshot' |
   'tournament_id' | 'tournament_match_number' | 'number_of_sets' | 'last_set_type' |
   'super_tiebreak_target' | 'tiebreak_target' | 'games_to_win_set' | 'short_set_tiebreak_at' |
   'deuce_single_point' | 'first_server' | 'status_id' | 'result'
 > & { match_time?: string | null };
 
+/** Updates a match. With `opponent`, the match is linked to that opponent (created in the same transaction when new,
+ *  its ranking updated when given): opponent becomes the opponent's name and opponent_id its id. The opponent ranking
+ *  snapshot is the updated ranking when one is given, the new opponent's ranking when the opponent changes, otherwise
+ *  changes.opponent_ranking_snapshot. */
 export async function updateMatch(
   familyId: string,
   id: string,
   changes: MatchChanges,
+  opponent?: MatchOpponent,
 ): Promise<Match> {
-  return db.transaction('rw', [db.players, db.fitp_rankings, db.tournaments, db.matches, db.sets, db.games, db.points, db.syncQueue], async () => {
+  return db.transaction('rw', [
+    db.families, db.players, db.opponents, db.fitp_rankings, db.tournaments, db.matches, db.sets, db.games, db.points, db.syncQueue,
+  ], async () => {
     const current = await requireActive(id => db.matches.get(id), id, familyId, 'Partita');
+    if (opponent) {
+      const linked = await resolveMatchOpponent(familyId, opponent, current.opponent_id ?? null);
+      const givenRanking = 'id' in opponent ? opponent.ranking_id : undefined;
+      changes = {
+        ...changes,
+        opponent: linked.name,
+        opponent_id: linked.id,
+        opponent_ranking_snapshot: givenRanking !== undefined ? givenRanking
+          : linked.id !== current.opponent_id ? linked.ranking_id : changes.opponent_ranking_snapshot,
+      };
+    }
     const player = changes.player_id === current.player_id
       ? undefined
       : await requireActive(id => db.players.get(id), changes.player_id, familyId, 'Giocatore');
@@ -244,11 +263,19 @@ export type NewMatchInput = Pick<Match,
   'tiebreak_target' | 'games_to_win_set' | 'short_set_tiebreak_at' | 'deuce_single_point' | 'first_server'
 > & { tournament_id: string; match_time?: string | null; status_id?: typeof STATUS.upcoming | typeof STATUS.in_progress };
 
-export async function createMatch(familyId: string, input: NewMatchInput): Promise<Match> {
-  return db.transaction('rw', [db.players, db.fitp_rankings, db.tournaments, db.matches, db.syncQueue], async () => {
+/** Creates a match. With `opponentChoice` (the wizard always passes it), the match is linked to that opponent: a new
+ *  one is created in the same transaction (cancelling the wizard leaves nothing behind, and a failure leaves neither),
+ *  an existing one gets its ranking updated when a ranking is given. The match then freezes the opponent's name
+ *  (opponent) and current ranking (opponent_ranking_snapshot). Without it, the free-text input.opponent is used, as
+ *  before the anagrafica. */
+export async function createMatch(familyId: string, input: NewMatchInput, opponentChoice?: MatchOpponent): Promise<Match> {
+  return db.transaction('rw', [
+    db.families, db.players, db.opponents, db.fitp_rankings, db.tournaments, db.matches, db.syncQueue,
+  ], async () => {
     const player = await requireActive(id => db.players.get(id), input.player_id, familyId, 'Giocatore');
     await requireActive(id => db.tournaments.get(id), input.tournament_id, familyId, 'Torneo');
-    const opponent = input.opponent.trim();
+    const linked = opponentChoice ? await resolveMatchOpponent(familyId, opponentChoice, null) : null;
+    const opponent = linked?.name ?? input.opponent.trim();
     if (!opponent) throw new Error("Il nome dell'avversario è obbligatorio.");
     if (input.tiebreak_target < 1 || input.super_tiebreak_target < 1) {
       throw new Error('I target dei tie-break devono essere maggiori di zero.');
@@ -271,7 +298,8 @@ export async function createMatch(familyId: string, input: NewMatchInput): Promi
       // A match started now starts its clock now; an upcoming one when it is started (startMatch).
       started_at: statusId === STATUS.in_progress ? created_at : null,
       player_ranking_snapshot: await rankingSnapshot(player),
-      opponent_ranking_snapshot: await requireRankingId(input.opponent_ranking_snapshot),
+      opponent_ranking_snapshot: linked ? linked.ranking_id : await requireRankingId(input.opponent_ranking_snapshot),
+      ...(linked ? { opponent_id: linked.id } : {}),
       games_to_win_set: gamesToWinSet,
       short_set_tiebreak_at: input.short_set_tiebreak_at ?? 3,
       status_id: statusId,
@@ -447,6 +475,57 @@ export async function softDeleteClub(familyId: string, id: string): Promise<void
     const club = await requireActive(id => db.clubs.get(id), id, familyId, 'Club');
     await tombstone(db.clubs, 'clubs', club, timestamp());
   });
+}
+
+export type OpponentChanges = Pick<Opponent, 'name' | 'club' | 'ranking_id'>;
+
+/** The opponent of a match chosen in the wizard: an existing one, with `ranking_id` when its ranking is updated
+ *  (undefined leaves the opponent unchanged), or a new one created together with the match. */
+export type MatchOpponent = { id: string; ranking_id?: number | null } | { create: OpponentChanges };
+
+async function validOpponent(changes: OpponentChanges): Promise<OpponentChanges> {
+  const name = changes.name.trim().replace(/\s+/g, ' ');
+  if (!name) throw new Error("Il nome dell'avversario è obbligatorio.");
+  return { name, club: changes.club.trim(), ranking_id: await requireRankingId(changes.ranking_id) };
+}
+
+/** Adds an opponent to the family's anagrafica (queued for synchronization like the other records). */
+export async function createOpponent(familyId: string, changes: OpponentChanges): Promise<Opponent> {
+  return db.transaction('rw', [db.families, db.opponents, db.fitp_rankings, db.syncQueue], async () => {
+    if (!await db.families.get(familyId)) throw new Error('La famiglia indicata non esiste.');
+    const created_at = timestamp();
+    const opponent: Opponent = {
+      id: crypto.randomUUID(), family_id: familyId, ...await validOpponent(changes),
+      created_at, updated_at: created_at, version: 1, deleted: false,
+    };
+    await db.opponents.add(opponent);
+    await db.syncQueue.add(queueOperation(familyId, 'opponents', opponent, created_at));
+    return opponent;
+  });
+}
+
+/** Updates the opponent's current FITP ranking. Matches already registered keep their opponent_ranking_snapshot. */
+export async function updateOpponentRanking(familyId: string, id: string, rankingId: number | null): Promise<Opponent> {
+  return db.transaction('rw', [db.opponents, db.fitp_rankings, db.syncQueue], async () => {
+    const current = await requireActive(id => db.opponents.get(id), id, familyId, 'Avversario');
+    const ranking_id = await requireRankingId(rankingId);
+    if (current.ranking_id === ranking_id) return current;
+    const next: Opponent = { ...updated(current, timestamp()), ranking_id };
+    await write(db.opponents, 'opponents', next, next.updated_at);
+    return next;
+  });
+}
+
+/** The opponent of a match: created, or an existing one (with its ranking updated when given). The opponent already
+ *  linked to the match (`currentId`) may stay even if it has since been deleted; a newly chosen one must be active. */
+async function resolveMatchOpponent(familyId: string, choice: MatchOpponent, currentId: string | null): Promise<Opponent> {
+  if ('create' in choice) return createOpponent(familyId, choice.create);
+  const existing = choice.id === currentId ? await db.opponents.get(choice.id) : undefined;
+  const opponent = existing?.family_id === familyId
+    ? existing
+    : await requireActive(id => db.opponents.get(id), choice.id, familyId, 'Avversario');
+  if (choice.ranking_id === undefined || opponent.deleted) return opponent;
+  return updateOpponentRanking(familyId, opponent.id, choice.ranking_id);
 }
 
 export type TournamentChanges = Pick<Tournament, 'name' | 'age_category_id' | 'start_date'>;

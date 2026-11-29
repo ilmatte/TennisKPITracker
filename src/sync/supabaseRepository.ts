@@ -50,7 +50,7 @@ function validateChanges(value: unknown): { changes: RemoteChange[]; nextRevisio
     if (!item || typeof item !== 'object') throw new Error('Elemento non valido nel log di sincronizzazione.');
     const change = item as Record<string, unknown>;
     if (typeof change.revision !== 'number' ||
-      !['players', 'clubs', 'tournaments', 'matches', 'sets', 'games', 'points'].includes(String(change.entity_type)) ||
+      !['players', 'clubs', 'opponents', 'tournaments', 'matches', 'sets', 'games', 'points'].includes(String(change.entity_type)) ||
       typeof change.entity_id !== 'string' || !change.payload || typeof change.payload !== 'object') {
       throw new Error('Elemento incompleto nel log di sincronizzazione.');
     }
@@ -143,5 +143,7 @@ export function createSupabaseSyncRepository(client: SupabaseClient | null = sup
   };
 }
 
-// Parents before children: a club before its tournaments, a player and a tournament before their matches.
-export const syncEntityOrder: SyncEntityType[] = ['players', 'clubs', 'tournaments', 'matches', 'sets', 'games', 'points'];
+// Parents before children: a club before its tournaments, a player, an opponent and a tournament before their matches
+// (each record is applied in its own server transaction, so a match uploaded before its opponent would fail the
+// matches_family_id_opponent_id_fkey check).
+export const syncEntityOrder: SyncEntityType[] = ['players', 'clubs', 'opponents', 'tournaments', 'matches', 'sets', 'games', 'points'];

@@ -6,8 +6,10 @@ import { createMatch, updateMatch, type NewMatchInput } from '../db/sportsMutati
 import { useFamily } from '../features/families/FamilyContextDefinition';
 import { playerAgeCategory } from '../features/players/ageCategories';
 import { fitpRankingCode } from '../features/players/fitpRankings';
-import { FitpRankingOptions } from './FitpRankingOptions';
-import { fitpRankingValue, useFitpRankings } from '../features/players/useFitpRankings';
+import { useFitpRankings } from '../features/players/useFitpRankings';
+import { useOpponentRows } from '../features/opponents/useOpponentRows';
+import { initialOpponentDraft, resolveOpponentDraft, type OpponentDraft } from '../features/opponents/opponentDraft';
+import { OpponentPicker } from './OpponentPicker';
 import { playerFullName, playerShortName } from '../features/players/playerNames';
 import { scheduleLabel } from '../features/matches/scheduledMatch';
 import {
@@ -89,14 +91,16 @@ export function NewMatch({ initialPlayerId, match: editing, onClose }: {
   const [matchDate, setMatchDate] = useState(() => editing?.match_date ?? localIsoDate());
   const [matchTime, setMatchTime] = useState(() => editing?.match_time?.slice(0, 5) ?? '');
   const [playerId, setPlayerId] = useState(editing?.player_id ?? initialPlayerId ?? '');
-  const [opponent, setOpponent] = useState(editing?.opponent ?? '');
+  // Opponent: searched in the anagrafica, chosen or created (the new opponent is written only with the match).
+  const opponentRows = useOpponentRows(activeFamily?.id);
+  const [opponentDraft, setOpponentDraft] = useState<OpponentDraft>(() => initialOpponentDraft(editing));
+  const opponent = resolveOpponentDraft(opponentDraft, opponentRows, editing);
   const selectedPlayer = players.find(player => player.id === playerId);
   const playerCategory = selectedPlayer ? playerAgeCategory(selectedPlayer, Number(matchDate.slice(0, 4))) : null;
   // FITP rankings registry. The player's current ranking is frozen in the match when it is created, together with the
-  // opponent's ranking chosen here.
+  // opponent's ranking (the chosen opponent's, possibly updated here, or the new opponent's).
   const rankings = useFitpRankings();
   const playerRanking = fitpRankingCode(selectedPlayer?.ranking_id, rankings);
-  const [opponentRankingId, setOpponentRankingId] = useState<number | null>(editing?.opponent_ranking_snapshot ?? null);
 
   // Step 3: match rules
   const [sets, setSets] = useState<3 | 5>(editing?.number_of_sets ?? 3);
@@ -119,8 +123,8 @@ export function NewMatch({ initialPlayerId, match: editing, onClose }: {
   }, [step]);
 
   const canAdvance = step === 1 ? Boolean(selectedRow)
-    : step === 2 ? Boolean(selectedPlayer) && Boolean(opponent.trim()) && Boolean(matchDate)
-      : Boolean(selectedRow && selectedPlayer && opponent.trim()) && !saving;
+    : step === 2 ? Boolean(selectedPlayer) && opponent.ready && Boolean(matchDate)
+      : Boolean(selectedRow && selectedPlayer && opponent.ready) && !saving;
 
   function back() {
     setError(null);
@@ -129,12 +133,12 @@ export function NewMatch({ initialPlayerId, match: editing, onClose }: {
   }
 
   const playerName = playerFullName(selectedPlayer);
-  const opponentName = opponent.trim() || 'Avversario';
+  const opponentName = opponent.name || 'Avversario';
 
   /** Saves the match: started now (`server` given) or In programma. Started matches open the tracker, upcoming ones go
    *  back to the Partite list, where they are listed under In programma. */
   async function save(mode: 'start' | 'schedule', server: Match['first_server'] = firstServer) {
-    if (!activeFamily || !selectedRow || !selectedPlayer || saving) return;
+    if (!activeFamily || !selectedRow || !selectedPlayer || !opponent.choice || saving) return;
     setSaving(true);
     setError(null);
     const fields: NewMatchInput = {
@@ -142,8 +146,8 @@ export function NewMatch({ initialPlayerId, match: editing, onClose }: {
         match_date: matchDate,
         match_time: matchTime || null,
         player_id: selectedPlayer.id,
-        opponent,
-        opponent_ranking_snapshot: opponentRankingId,
+        opponent: opponent.name,
+        opponent_ranking_snapshot: opponent.rankingId,
         number_of_sets: sets,
         last_set_type: lastSetType,
         super_tiebreak_target: superTiebreakTarget,
@@ -162,11 +166,12 @@ export function NewMatch({ initialPlayerId, match: editing, onClose }: {
           tournament_match_number: current.tournament_match_number ?? null,
           status_id: STATUS.upcoming,
           result: current.result ?? null,
-        });
+        }, opponent.choice);
         onClose();
         return;
       }
-      const match = await createMatch(activeFamily.id, { ...fields, status_id: mode === 'start' ? STATUS.in_progress : STATUS.upcoming });
+      const match = await createMatch(activeFamily.id, { ...fields, status_id: mode === 'start' ? STATUS.in_progress : STATUS.upcoming },
+        opponent.choice);
       onClose();
       navigate(mode === 'start' ? `/match/${match.id}` : '/matches');
     } catch (cause) {
@@ -236,16 +241,7 @@ export function NewMatch({ initialPlayerId, match: editing, onClose }: {
           <span>Dati congelati alla creazione</span>
         </div>}
         {!players.length && <p className="cw-feedback">Aggiungi prima un giocatore in questo spazio.</p>}
-        <div className="cw-field">
-          <label htmlFor="avversario">Avversario</label>
-          <input id="avversario" className="cw-input" type="text" placeholder="Nome avversario" value={opponent} onChange={event => setOpponent(event.target.value)} />
-        </div>
-        <div className="cw-field">
-          <label htmlFor="classifica-avversario">Classifica avversario</label>
-          <SelectBox id="classifica-avversario" value={opponentRankingId ?? ''} onChange={value => setOpponentRankingId(fitpRankingValue(value))}>
-            <FitpRankingOptions rankings={rankings} value={opponentRankingId} />
-          </SelectBox>
-        </div>
+        <OpponentPicker resolved={opponent} rows={opponentRows} rankings={rankings} onChange={setOpponentDraft} />
       </div>}
 
       {step === 3 && <div className="cw-step">

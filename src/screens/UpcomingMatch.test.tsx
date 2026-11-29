@@ -12,7 +12,7 @@ import type { Match } from '../types';
 
 beforeEach(async () => {
   await Promise.all([
-    db.families.clear(), db.players.clear(), db.clubs.clear(), db.tournaments.clear(), db.matches.clear(), db.syncQueue.clear(),
+    db.families.clear(), db.players.clear(), db.clubs.clear(), db.opponents.clear(), db.tournaments.clear(), db.matches.clear(), db.syncQueue.clear(),
   ]);
   localStorage.clear();
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
@@ -119,7 +119,9 @@ describe('Dettaglio partita in programma', () => {
     const wizard = await screen.findByRole('dialog', { name: 'Modifica partita' });
     await user.click(await within(wizard).findByRole('radio', { name: /Torneo di primavera/ }));
     await user.click(within(wizard).getByRole('button', { name: 'Avanti' }));
-    const opponent = await within(wizard).findByLabelText('Avversario');
+    // A match created before the anagrafica avversari (no opponent_id) shows its name as a new opponent.
+    const opponent = await within(wizard).findByLabelText('Nome e cognome') as HTMLInputElement;
+    expect(opponent.value).toBe('Gialli');
     await user.clear(opponent);
     await user.type(opponent, 'Bianchi');
     await user.click(within(wizard).getByRole('button', { name: 'Avanti' }));
@@ -128,6 +130,10 @@ describe('Dettaglio partita in programma', () => {
     await waitFor(async () => expect(await db.matches.get(match.id)).toMatchObject({
       status_id: 1, opponent: 'Bianchi', first_server: 'opponent', match_time: '10:00', version: 2,
     }));
+    // Saving creates the opponent and links the match to it.
+    const [created] = await db.opponents.toArray();
+    expect(created).toMatchObject({ name: 'Bianchi', version: 1 });
+    expect((await db.matches.get(match.id))!.opponent_id).toBe(created.id);
     // The detail shows the new opponent as the server.
     expect(await screen.findByText('Bianchi', { selector: 'dd' })).toBeTruthy();
   });

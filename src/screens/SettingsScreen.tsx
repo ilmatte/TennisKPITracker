@@ -17,7 +17,7 @@ import { stamp, queueOperation } from './shared';
 import { BrandBar } from './BrandBar';
 import { MAX_OUTCOME_COUNTDOWN_SECONDS, MIN_OUTCOME_COUNTDOWN_SECONDS, useTrackerPreferences } from '../features/settings/trackerPreferences';
 import settingsBackground from '../assets/background-settings.png';
-import type { Club, Game, Match, Player, Point, TennisSet, Tournament } from '../types';
+import type { Club, Game, Match, Opponent, Player, Point, TennisSet, Tournament } from '../types';
 export function Settings() {
   const { activeFamily } = useFamily();
   const { user } = useAuth();
@@ -33,9 +33,10 @@ export function Settings() {
 
   async function jsonExport() {
     if (!activeFamily) return;
-    const [players, clubs, tournaments, matches, sets, games] = await Promise.all([
+    const [players, clubs, opponents, tournaments, matches, sets, games] = await Promise.all([
       db.players.where('family_id').equals(activeFamily.id).toArray(),
       db.clubs.where('family_id').equals(activeFamily.id).toArray(),
+      db.opponents.where('family_id').equals(activeFamily.id).toArray(),
       db.tournaments.where('family_id').equals(activeFamily.id).toArray(),
       db.matches.where('family_id').equals(activeFamily.id).toArray(),
       db.sets.where('family_id').equals(activeFamily.id).toArray(),
@@ -43,7 +44,7 @@ export function Settings() {
     ]);
     const gameIds = new Set(games.map(game => game.id));
     const points = gameIds.size ? await db.points.where('game_id').anyOf([...gameIds]).toArray() : [];
-    const backup = { version: 3, exported_at: stamp(), family_id: activeFamily.id, players, clubs, tournaments, matches, sets, games, points };
+    const backup = { version: 3, exported_at: stamp(), family_id: activeFamily.id, players, clubs, opponents, tournaments, matches, sets, games, points };
     download(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), `tennis-kpi-backup-${new Date().toISOString().slice(0, 10)}.json`);
     setMessage('Backup JSON esportato');
   }
@@ -59,25 +60,37 @@ export function Settings() {
         throw new Error('Il backup deve essere versione 2 o 3 e appartenere allo spazio attivo.');
       }
       const data = backup as {
-        players?: Player[]; clubs?: Club[]; tournaments?: Tournament[]; matches?: Match[]; sets?: TennisSet[]; games?: Game[]; points?: Point[];
+        players?: Player[]; clubs?: Club[]; opponents?: Opponent[]; tournaments?: Tournament[]; matches?: Match[]; sets?: TennisSet[]; games?: Game[]; points?: Point[];
       };
       // Backups written before the FITP rankings registry carry a free-text ranking, converted to ranking_id.
       const players = (data.players ?? []).map(player => migrateLegacyPlayerRanking(player));
       const clubs = data.clubs ?? []; // absent in backups written before clubs existed
+      const opponents = data.opponents ?? []; // absent in backups written before the anagrafica avversari
       // Absent in backups written before tournaments existed; older ones carry a text status, converted to status_id.
       const tournaments = (data.tournaments ?? []).map(tournament => migrateLegacyStatus('tournament', tournament));
       // Backups written before tournaments may carry the removed free-text matches.tournament field: drop it.
       // Backups written before the statuses table carry a text status (converted to status_id), older ones the legacy
       // third_set_type / tiebreak_starts_at_363 columns (converted to the current ones).
-      const matches = (data.matches ?? []).map(({ tournament: _removed, ...match }: Match & { tournament?: unknown }) =>
+      const backupMatches = (data.matches ?? []).map(({ tournament: _removed, ...match }: Match & { tournament?: unknown }) =>
         migrateLegacyMatch(match));
+      // A match whose opponent is neither in the backup nor on this device keeps only the frozen name (opponent_id
+      // null), as matches created before the anagrafica: the server would reject a link to a missing opponent.
+      const backupOpponentIds = new Set(opponents.map(opponent => opponent.id));
+      const unknownOpponentIds = [...new Set(backupMatches.flatMap(match =>
+        match.opponent_id && !backupOpponentIds.has(match.opponent_id) ? [match.opponent_id] : []))];
+      const storedOpponentIds = new Set((await db.opponents.bulkGet(unknownOpponentIds))
+        .filter(opponent => opponent?.family_id === activeFamily.id).map(opponent => opponent!.id));
+      const matches = backupMatches.map(match =>
+        match.opponent_id && !backupOpponentIds.has(match.opponent_id) && !storedOpponentIds.has(match.opponent_id)
+          ? { ...match, opponent_id: null }
+          : match);
       const storedGames = data.games ?? [];
       // Version 2 backups use the legacy point fields (winner, server, double_fault, ...): convert them.
       const points = (data.points ?? []).map(point => migrateLegacyPointPayload(point));
       // Backups written before sets and games had a status: status_id is recomputed from their points.
       const sets = withDerivedSetStatuses(matches, data.sets ?? [], storedGames, points);
       const games = withDerivedGameStatuses(matches, sets, storedGames, points);
-      const sameFamily = [...players, ...clubs, ...tournaments, ...matches, ...sets, ...games, ...points].every(record => record.family_id === activeFamily.id);
+      const sameFamily = [...players, ...clubs, ...opponents, ...tournaments, ...matches, ...sets, ...games, ...points].every(record => record.family_id === activeFamily.id);
       const playerIds = new Set(players.map(player => player.id));
       const clubIds = new Set(clubs.map(club => club.id));
       const tournamentIds = new Set(tournaments.map(tournament => tournament.id));
@@ -93,11 +106,12 @@ export function Settings() {
       }
       const updated_at = stamp();
       await db.transaction('rw', [
-        db.players, db.clubs, db.tournaments, db.matches, db.sets, db.games, db.points, db.syncQueue,
+        db.players, db.clubs, db.opponents, db.tournaments, db.matches, db.sets, db.games, db.points, db.syncQueue,
       ], async () => {
-        const [storedPlayers, storedClubs, storedTournaments, storedMatches, storedSets, storedGames, storedPoints] = await Promise.all([
+        const [storedPlayers, storedClubs, storedOpponents, storedTournaments, storedMatches, storedSets, storedGames, storedPoints] = await Promise.all([
           db.players.bulkGet(players.map(player => player.id)),
           db.clubs.bulkGet(clubs.map(club => club.id)),
+          db.opponents.bulkGet(opponents.map(opponent => opponent.id)),
           db.tournaments.bulkGet(tournaments.map(tournament => tournament.id)),
           db.matches.bulkGet(matches.map(match => match.id)),
           db.sets.bulkGet(sets.map(set => set.id)),
@@ -119,6 +133,7 @@ export function Settings() {
         });
         const updatedPlayers = refreshVersions(players, storedPlayers);
         const updatedClubs = refreshVersions(clubs, storedClubs);
+        const updatedOpponents = refreshVersions(opponents, storedOpponents);
         const updatedTournaments = refreshVersions(tournaments, storedTournaments);
         const updatedMatches = refreshVersions(matches, storedMatches);
         const updatedSets = refreshVersions(sets, storedSets);
@@ -126,6 +141,7 @@ export function Settings() {
         const updatedPoints = refreshVersions(points, storedPoints);
         await db.players.bulkPut(updatedPlayers);
         await db.clubs.bulkPut(updatedClubs);
+        await db.opponents.bulkPut(updatedOpponents);
         await db.tournaments.bulkPut(updatedTournaments);
         await db.matches.bulkPut(updatedMatches);
         await db.sets.bulkPut(updatedSets);
@@ -134,6 +150,7 @@ export function Settings() {
         await db.syncQueue.bulkPut([
           ...updatedPlayers.map(record => queueOperation(activeFamily.id, 'players', record, updated_at)),
           ...updatedClubs.map(record => queueOperation(activeFamily.id, 'clubs', record, updated_at)),
+          ...updatedOpponents.map(record => queueOperation(activeFamily.id, 'opponents', record, updated_at)),
           ...updatedTournaments.map(record => queueOperation(activeFamily.id, 'tournaments', record, updated_at)),
           ...updatedMatches.map(record => queueOperation(activeFamily.id, 'matches', record, updated_at)),
           ...updatedSets.map(record => queueOperation(activeFamily.id, 'sets', record, updated_at)),

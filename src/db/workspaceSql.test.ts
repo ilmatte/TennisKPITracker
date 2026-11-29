@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import schema from '../../supabase/initial_schema.sql?raw';
+import opponentsMigration from '../../supabase/migrations/20261129_opponents.sql?raw';
 import { FITP_RANKINGS } from '../features/players/fitpRankings';
 
 function functionBody(sql: string, name: string): string {
@@ -96,7 +97,7 @@ describe('workspace ownership SQL guarantees', () => {
     expect(schema).toMatch(/order by change\.revision/i);
     expect(schema).toMatch(/set search_path = ''/i);
     expect(schema).toMatch(/private\.is_family_member\(_family_id\)/i);
-    expect(schema).toMatch(/revoke insert, update, delete on table\s+public\.players, public\.clubs, public\.tournaments, public\.matches, public\.sets, public\.games, public\.points\s+from public, anon, authenticated/i);
+    expect(schema).toMatch(/revoke insert, update, delete on table\s+public\.players, public\.clubs, public\.opponents, public\.tournaments, public\.matches, public\.sets, public\.games, public\.points\s+from public, anon, authenticated/i);
     expect(schema).not.toMatch(/\b(drop|truncate)\s+table\b/i);
   });
 });
@@ -111,11 +112,51 @@ describe('tournaments SQL', () => {
   });
 
   it('accepts the tournaments entity type in the sync tables and functions', () => {
-    expect(schema.match(/'players', 'clubs', 'tournaments', 'matches', 'sets', 'games', 'points'/g)).toHaveLength(4);
+    expect(schema.match(/'players', 'clubs', 'opponents', 'tournaments', 'matches', 'sets', 'games', 'points'/g)).toHaveLength(4);
     expect(functionBody(schema, 'apply_sync_record')).toMatch(/when 'tournaments' then 'tournaments'/);
     expect(functionBody(schema, 'list_initial_snapshot')).toMatch(/'tournaments'/);
   });
 
+});
+
+describe('opponents SQL', () => {
+  it('defines the opponents table and links matches to it within the family, in the schema and in the migration', () => {
+    for (const sql of [schema, opponentsMigration]) {
+      expect(sql).toMatch(/create table (if not exists )?public\.opponents \(\s+id uuid primary key,\s+family_id uuid not null references public\.families\(id\) on delete cascade,\s+name text not null check \(length\(btrim\(name\)\) > 0\),/i);
+      expect(sql).toMatch(/club text not null default '',\s+ranking_id smallint\s+constraint opponents_ranking_id_fkey references public\.fitp_rankings\(id\),/i);
+      expect(sql).toMatch(/version integer not null default 1 check \(version > 0\),\s+deleted boolean not null default false,\s+unique \(family_id, id\)/i);
+      expect(sql).toMatch(/constraint matches_family_id_opponent_id_fkey foreign key \(family_id, opponent_id\)\s+references public\.opponents\(family_id, id\)\s+on delete no action\s+deferrable initially deferred/i);
+      expect(sql).toMatch(/create policy "family members can read opponents"\s+on public\.opponents for select to authenticated\s+using \(private\.is_family_member\(family_id\)\)/i);
+      expect(sql).not.toMatch(/create policy "[^"]+"\s+on public\.opponents for (insert|update|delete)/i);
+      expect(functionBody(sql, 'apply_sync_record')).toMatch(/when 'opponents' then 'opponents'/);
+      expect(functionBody(sql, 'list_initial_snapshot')).toMatch(/'players', 'clubs', 'opponents', 'tournaments'/);
+    }
+    expect(schema).toMatch(/^\s+opponent_id uuid,$/m);
+    expect(schema).toMatch(/alter table public\.opponents enable row level security/i);
+  });
+
+  it('keeps the migration functions identical to the schema file', () => {
+    for (const name of ['apply_sync_record', 'list_initial_snapshot']) {
+      expect(functionBody(opponentsMigration, name)).toBe(functionBody(schema, name));
+    }
+  });
+
+  it('recovers the opponents of existing matches idempotently and through the sync log', () => {
+    expect(opponentsMigration).toMatch(/md5\(ma\.family_id::text \|\| ':' \|\| lower\(btrim\(ma\.opponent\)\)\)::uuid as id/);
+    expect(opponentsMigration).toMatch(/order by lower\(btrim\(ma\.opponent\)\), ma\.match_date desc, ma\.created_at desc/);
+    expect(opponentsMigration).toMatch(/if not exists \(select 1 from public\.opponents o where o\.id = opp\.id\) then/);
+    expect(opponentsMigration.match(/and ma\.opponent_id is null/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(opponentsMigration.match(/insert into public\.sync_changes \(family_id, revision, entity_type, entity_id, payload\)/g)).toHaveLength(3);
+    expect(opponentsMigration).toMatch(/values \(fam\.family_id, new_revision, 'opponents', opp\.id, row_json\)/);
+    expect(opponentsMigration).toMatch(/values \(fam\.family_id, new_revision, 'matches', m\.id, row_json\)/);
+    expect(opponentsMigration).toMatch(/version = target\.version \+ 1/);
+    // The frozen name and ranking of matches are never rewritten.
+    const backfill = opponentsMigration.slice(opponentsMigration.indexOf('-- 5. Backfill'));
+    expect(backfill).toMatch(/set opponent_id = m\.opponent_id,/);
+    expect(backfill).not.toMatch(/\bopponent\s*=|opponent_ranking_snapshot\s*=/i);
+    expect(opponentsMigration).toMatch(/drop policy if exists "family members can read opponents"/);
+    expect(opponentsMigration).toMatch(/rename constraint %I to matches_first_server_status_check/);
+  });
 });
 
 describe('statuses SQL', () => {
@@ -132,7 +173,7 @@ describe('statuses SQL', () => {
     expect(schema).toMatch(/status_id smallint not null\s+constraint matches_status_id_fkey references public\.statuses\(id\)\s+constraint matches_status_id_check check \(status_id in \(1, 2, 3\)\)/i);
     // A match leaves In programma only with a first server, nullable until then; the planned time is optional.
     expect(schema).toMatch(/^\s*first_server text check \(first_server in \('player', 'opponent'\)\),/m);
-    expect(schema).toMatch(/constraint matches_first_server_check check \(status_id = 1 or first_server is not null\)/i);
+    expect(schema).toMatch(/constraint matches_first_server_status_check check \(status_id = 1 or first_server is not null\)/i);
     expect(schema).toMatch(/^\s*match_time time,/m);
     // No text status column is left.
     expect(schema).not.toMatch(/^\s*status text/m);
