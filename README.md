@@ -91,6 +91,14 @@ Tutte le tabelle sincronizzate (`players`, `matches`, `sets`, `games`, `points`)
 
 Esempio: il punto 3 è alla versione 2 su due telefoni, A e B. A cambia il battitore (versione 3) e si sincronizza: Supabase ora ha la versione 3. B, ancora offline, cambia il numero di colpi partendo dalla versione 2. Quando B si sincronizza dichiara “parto dalla 2”, ma Supabase ha la 3: viene segnalato un conflitto invece di perdere silenziosamente la modifica di A.
 
+## App version
+
+The version lives in `package.json` (`MAJOR.MINOR.PATCH`); Vite exposes it as `__APP_VERSION__` and Settings → Informazioni shows it.
+
+- **Patch: automatic.** The versioned pre-commit hook (`.githooks/pre-commit` → `scripts/bump-version.mjs`) increments it, in `package.json` and `package-lock.json`, in every commit that changes `src/`, `supabase/` (database schema and migrations), `public/`, `index.html`, `vite.config.ts` or `tsconfig*.json`. Commits touching only docs or tooling keep the version.
+- **Major / minor: manual.** Run `npm run version:minor` or `npm run version:major` (patch goes back to 0) and commit: a commit whose version already differs from `HEAD` is not bumped again.
+- `npm install` enables the hook (`prepare` sets `core.hooksPath` to `.githooks`). `git commit --no-verify` skips it, and `git commit --amend` with code changes bumps the patch once more.
+
 ## Vercel deployment
 
 1. Import the repository into Vercel with the Vite framework preset.
