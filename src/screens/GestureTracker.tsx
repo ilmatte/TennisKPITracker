@@ -21,8 +21,6 @@ const TAP_SLOP = 10;
 const DRAG_THRESHOLD = 80;
 /** Maximum visual displacement of the pad while dragging (it follows the finger with resistance). */
 const MAX_VISUAL_SHIFT = 22;
-/** Outcome overlay countdown: when it runs out the generic outcome (Vinto / Perso) is recorded. */
-const OVERLAY_COUNTDOWN_MS = 3000;
 const TOAST_MS = 4000;
 const MAX_SHOTS = 99;
 
@@ -43,7 +41,7 @@ interface OverlayState { direction: GestureDirection; server: Side; shotCount: n
 
 export function GesturePanel({
   server, shotCount, onShotCountChange, secondBall, onSecondBallChange, disabled, locked, lastPoint, onUndo, onEditShots,
-  onRecord, alternativeButtons, showCoach, onCoachDismiss,
+  onRecord, alternativeButtons, showCoach, onCoachDismiss, outcomeCountdownMs,
 }: {
   server: Side;
   shotCount: number;
@@ -61,6 +59,8 @@ export function GesturePanel({
   alternativeButtons: boolean;
   showCoach: boolean;
   onCoachDismiss: () => void;
+  /** Outcome overlay countdown: when it runs out the generic outcome (Vinto / Perso) is recorded. */
+  outcomeCountdownMs: number;
 }) {
   const [dy, setDy] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -242,15 +242,16 @@ export function GesturePanel({
     </div>, document.body)}
 
     {/* Rendered on body, above the set/game navigation and the point history that follow the panel. */}
-    {overlay && createPortal(<OutcomeSheet key={`${overlay.direction}-${overlay.server}`} {...overlay} secondBall={secondBall} onFinish={finishOverlay} />, document.body)}
+    {overlay && createPortal(<OutcomeSheet key={`${overlay.direction}-${overlay.server}`} {...overlay} secondBall={secondBall} countdownMs={outcomeCountdownMs} onFinish={finishOverlay} />, document.body)}
     {showCoach && createPortal(<GestureCoach padRef={padRef} onDismiss={onCoachDismiss} />, document.body)}
   </div>;
 }
 
 /** "Com'è finito il punto?" sheet: two outcomes for the shots counted, a countdown that records the generic outcome,
  *  and a shot correction that pauses the countdown and recomputes the options. */
-function OutcomeSheet({ direction, server, shotCount, secondBall, onFinish }: OverlayState & {
+function OutcomeSheet({ direction, server, shotCount, secondBall, countdownMs, onFinish }: OverlayState & {
   secondBall: boolean;
+  countdownMs: number;
   onFinish: (choice: OutcomeChoice | undefined, shots: number) => void;
 }) {
   const [shots, setShots] = useState(shotCount);
@@ -270,9 +271,9 @@ function OutcomeSheet({ direction, server, shotCount, secondBall, onFinish }: Ov
   useEffect(() => { firstOptionRef.current?.focus(); }, []);
   useEffect(() => {
     if (paused) return;
-    const timer = window.setTimeout(() => finish(undefined), OVERLAY_COUNTDOWN_MS);
+    const timer = window.setTimeout(() => finish(undefined), countdownMs);
     return () => window.clearTimeout(timer);
-  }, [paused]);
+  }, [paused, countdownMs]);
 
   function adjust(delta: number) {
     setPaused(true);
@@ -300,7 +301,7 @@ function OutcomeSheet({ direction, server, shotCount, secondBall, onFinish }: Ov
           <svg className={`gs-ring${paused ? ' paused' : ''}`} width="44" height="44" viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="20" cy="20" r="16" fill="none" stroke="#D3DCEC" strokeWidth="3" />
             <circle className="gs-ring-progress" cx="20" cy="20" r="16" fill="none" stroke="#0B2A5B" strokeWidth="3" strokeLinecap="round" strokeDasharray="100.5"
-              style={{ animationDuration: `${OVERLAY_COUNTDOWN_MS}ms` }} />
+              style={{ animationDuration: `${countdownMs}ms` }} />
           </svg>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>

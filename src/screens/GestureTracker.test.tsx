@@ -53,7 +53,7 @@ function renderAt(pathname: string) {
 }
 
 async function openGesture(firstServer: 'player' | 'opponent' = 'player', alternativeButtons = false) {
-  setTrackerPreferences({ layout: 'gesture', gestureCoachSeen: true, alternativeButtons });
+  setTrackerPreferences({ layout: 'gesture', gestureCoachSeen: true, alternativeButtons, outcomeCountdownSeconds: 3 });
   const match = await seedMatch(firstServer);
   const user = renderAt(`/match/${match.id}`);
   const pad = await screen.findByRole('button', { name: /^Colpi: / });
@@ -239,5 +239,24 @@ describe('Partita in corso · Gestuale', () => {
     await user.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     expect(JSON.parse(localStorage.getItem(TRACKER_PREFERENCES_KEY)!)).toMatchObject({ layout: 'gesture', alternativeButtons: true });
+  });
+
+  it('Impostazioni: the outcome countdown is configurable only with Gestuale', async () => {
+    await ensureLocalWorkspace();
+    const user = renderAt('/settings');
+    await screen.findByRole('switch', { name: 'Pulsanti alternativi' });
+    expect(screen.queryByRole('group', { name: 'Durata scelta esito' })).toBeNull();
+    await user.click(screen.getByRole('radio', { name: /Gestuale/ }));
+    const stepper = screen.getByRole('group', { name: 'Durata scelta esito' });
+    expect(within(stepper).getByText('7 s')).toBeTruthy();
+    await user.click(within(stepper).getByRole('button', { name: 'Aumenta durata' }));
+    await user.click(within(stepper).getByRole('button', { name: 'Aumenta durata' }));
+    expect(within(stepper).getByText('9 s')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem(TRACKER_PREFERENCES_KEY)!)).toMatchObject({ outcomeCountdownSeconds: 9 });
+    for (let index = 0; index < 10; index++) await user.click(within(stepper).getByRole('button', { name: 'Riduci durata' }));
+    expect(within(stepper).getByText('3 s')).toBeTruthy();
+    expect((within(stepper).getByRole('button', { name: 'Riduci durata' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole('radio', { name: /Classico/ }));
+    expect(screen.queryByRole('group', { name: 'Durata scelta esito' })).toBeNull();
   });
 });

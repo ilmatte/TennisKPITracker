@@ -24,6 +24,10 @@ div.stg-row{cursor:default}
 .stg-toggle.on{background:#1FA64A}
 .stg-toggle.on span{left:25px}
 .stg-toggle:disabled:not(.on){opacity:.6}
+.stg-stepper{flex:none;display:flex;align-items:center;gap:2px;padding:3px;border-radius:17px;background:#EEF3FB}
+.stg-stepper button{width:30px;height:30px;padding:0;border:0;border-radius:15px;background:#fff;color:#0B2A5B;font-size:18px;font-weight:800;line-height:1;box-shadow:0 1px 3px rgba(11,42,91,.15);cursor:pointer}
+.stg-stepper button:disabled{opacity:.4;cursor:default}
+.stg-stepper output{min-width:38px;text-align:center;font-size:14.5px;font-weight:800;color:#0B2A5B}
 .stg-export{flex:none;height:36px;padding:0 16px;border:0;border-radius:18px;background:#0B2A5B;color:#C8F03A;font-size:13.5px;font-weight:800}
 .stg-export:disabled{opacity:.5}
 .stg-panel{margin-top:14px;padding:14px 14px 8px}

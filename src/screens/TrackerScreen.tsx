@@ -520,6 +520,7 @@ export function Tracker() {
           alternativeButtons={preferences.alternativeButtons}
           showCoach={!preferences.gestureCoachSeen && !matchOver}
           onCoachDismiss={() => setPreferences({ gestureCoachSeen: true })}
+          outcomeCountdownMs={preferences.outcomeCountdownSeconds * 1000}
         /> : <>
         <div className="cg-shots">
           <button className="cg-shots-count" onClick={openShotSheet} disabled={matchOver} aria-label={`Modifica numero di colpi: ${shotCount}`}>

@@ -15,7 +15,7 @@ import MyInvitations from '../features/families/MyInvitations';
 import { useSync } from '../sync/SyncContextDefinition';
 import { stamp, queueOperation } from './shared';
 import { BrandBar } from './BrandBar';
-import { useTrackerPreferences } from '../features/settings/trackerPreferences';
+import { MAX_OUTCOME_COUNTDOWN_SECONDS, MIN_OUTCOME_COUNTDOWN_SECONDS, useTrackerPreferences } from '../features/settings/trackerPreferences';
 import settingsBackground from '../assets/background-settings.png';
 import type { Club, Game, Match, Player, Point, TennisSet, Tournament } from '../types';
 export function Settings() {
@@ -216,6 +216,17 @@ export function Settings() {
           aria-checked={gestureLayout && trackerPreferences.alternativeButtons} aria-label="Pulsanti alternativi" disabled={!gestureLayout}
           onClick={() => setTrackerPreferences({ alternativeButtons: !trackerPreferences.alternativeButtons })}><span /></button>
       </div>
+      {gestureLayout && <div className="stg-row">
+        <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6" /></svg></span>
+        <span className="stg-text"><strong id="stg-countdown-title">Durata scelta esito</strong><small>Poi registra Vinto / Perso</small></span>
+        <span className="stg-stepper" role="group" aria-labelledby="stg-countdown-title">
+          <button aria-label="Riduci durata" disabled={trackerPreferences.outcomeCountdownSeconds <= MIN_OUTCOME_COUNTDOWN_SECONDS}
+            onClick={() => setTrackerPreferences({ outcomeCountdownSeconds: trackerPreferences.outcomeCountdownSeconds - 1 })}>−</button>
+          <output aria-live="polite">{trackerPreferences.outcomeCountdownSeconds} s</output>
+          <button aria-label="Aumenta durata" disabled={trackerPreferences.outcomeCountdownSeconds >= MAX_OUTCOME_COUNTDOWN_SECONDS}
+            onClick={() => setTrackerPreferences({ outcomeCountdownSeconds: trackerPreferences.outcomeCountdownSeconds + 1 })}>+</button>
+        </span>
+      </div>}
       <div className="stg-row">
         <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.3L4 9" /><path d="M4 4v5h5" /><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15" /><path d="M20 20v-5h-5" /></svg></span>
         <span className="stg-text"><strong>Sincronizzazione</strong><small>{busy ? 'Sincronizzazione in corso…' : user ? syncSubtitle : 'Accedi con Google per attivarla'}</small></span>

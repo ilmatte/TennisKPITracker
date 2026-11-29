@@ -11,13 +11,25 @@ export interface TrackerPreferences {
   alternativeButtons: boolean;
   /** The gesture screen's first-use guide was dismissed. */
   gestureCoachSeen: boolean;
+  /** Gesture screen only: seconds before the "Com'è finito il punto?" sheet records the generic outcome. */
+  outcomeCountdownSeconds: number;
 }
+
+export const MIN_OUTCOME_COUNTDOWN_SECONDS = 3;
+export const MAX_OUTCOME_COUNTDOWN_SECONDS = 15;
 
 export const DEFAULT_TRACKER_PREFERENCES: TrackerPreferences = {
   layout: 'classic',
   alternativeButtons: false,
   gestureCoachSeen: false,
+  outcomeCountdownSeconds: 7,
 };
+
+/** Whole seconds within the allowed range; anything else falls back to the default. */
+export function normalizeOutcomeCountdown(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_TRACKER_PREFERENCES.outcomeCountdownSeconds;
+  return Math.min(MAX_OUTCOME_COUNTDOWN_SECONDS, Math.max(MIN_OUTCOME_COUNTDOWN_SECONDS, Math.round(value)));
+}
 
 export const TRACKER_PREFERENCES_KEY = 'tennis-kpi-tracker-preferences';
 
@@ -36,6 +48,7 @@ function parse(raw: string | null): TrackerPreferences {
       layout: stored.layout === 'gesture' ? 'gesture' : 'classic',
       alternativeButtons: stored.alternativeButtons === true,
       gestureCoachSeen: stored.gestureCoachSeen === true,
+      outcomeCountdownSeconds: normalizeOutcomeCountdown(stored.outcomeCountdownSeconds),
     };
   } catch {
     return DEFAULT_TRACKER_PREFERENCES;
@@ -54,6 +67,7 @@ export function getTrackerPreferences(): TrackerPreferences {
 
 export function setTrackerPreferences(changes: Partial<TrackerPreferences>): void {
   const next = { ...getTrackerPreferences(), ...changes };
+  next.outcomeCountdownSeconds = normalizeOutcomeCountdown(next.outcomeCountdownSeconds);
   memory = next;
   try {
     localStorage.setItem(TRACKER_PREFERENCES_KEY, JSON.stringify(next));
