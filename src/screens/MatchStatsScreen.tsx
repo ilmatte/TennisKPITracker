@@ -135,8 +135,8 @@ function StatsContent({ match, points, playerName, tournamentName, onBack }: {
 
       <div className="ms-legend">
         <span className="ms-legend-side"><span className="ms-dot me-legend" aria-hidden="true" />Tu</span>
-        <span className="ms-legend-hint">Tocca una voce per il significato</span>
         <span className="ms-legend-side right">{opponentName}<span className="ms-dot opp-legend" aria-hidden="true" /></span>
+        <span className="ms-legend-hint">Tocca una voce per il significato</span>
       </div>
 
       {STAT_SECTIONS.map(section => <section key={section.title} className="ms-section" aria-labelledby={`ms-sec-${section.title}`}>

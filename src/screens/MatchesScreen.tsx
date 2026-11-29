@@ -14,7 +14,7 @@ import { BrandBar } from './BrandBar';
 import { MatchesTabs } from './MatchesTabs';
 import { playerFullName, playerShortName } from '../features/players/playerNames';
 import { tournamentCategoryLabel } from '../features/tournaments/tournaments';
-import { STARTED_MATCH_STATUS_IDS, STATUS, statusLabel } from '../features/statuses/statuses';
+import { STARTED_MATCH_STATUS_IDS, statusLabel } from '../features/statuses/statuses';
 import type { Match } from '../types';
 import { compareMatchesNewestFirst } from '../features/matches/matchTime';
 import { compareUpcomingMatches, dateBoxParts, matchTimeLabel, shortDayLabel } from '../features/matches/scheduledMatch';
@@ -142,9 +142,7 @@ export function Matches() {
       {played.length > 0 && <section aria-labelledby="mg-played-title">
         {/* The heading separates the two sections; with no upcoming match the list looks as before. */}
         {upcoming.length > 0 && <div className="mg-section-head"><h2 id="mg-played-title">Giocate</h2></div>}
-        {/* A concluded match opens its end-of-match statistics; a match in progress opens the live screen. */}
-        {played.map(({ match, scoreText, outcome, duration }) => <button key={match.id} className="mg-row"
-          onClick={() => navigate(match.status_id === STATUS.completed ? `/match/${match.id}/stats` : `/match/${match.id}`)}>
+        {played.map(({ match, scoreText, outcome, duration }) => <button key={match.id} className="mg-row" onClick={() => navigate(`/match/${match.id}`)}>
           <img src={tennisBallIcon} alt="" />
           <span className="mg-info">
             <strong>{playerShortName(playersById.get(match.player_id))} vs {match.opponent}</strong>

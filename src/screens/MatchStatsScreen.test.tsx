@@ -166,12 +166,13 @@ describe('Accesso alle statistiche', () => {
     expect(await screen.findByRole('heading', { name: 'Hai vinto' })).toBeTruthy();
   });
 
-  it('opens from the Partite list and goes back to it', async () => {
+  it('a concluded match in the Partite list opens the concluded match screen, as from the home page', async () => {
     await seedMatch();
     const user = renderAt('/matches', 'owner');
     await user.click(await screen.findByRole('button', { name: /Rossi vs Gialli/ }));
+    expect(await screen.findByRole('heading', { name: 'Hai vinto' })).toBeTruthy();
+    expect(screen.queryByText('STATISTICHE DI FINE PARTITA')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Statistiche di fine partita/ }));
     expect(await screen.findByText('STATISTICHE DI FINE PARTITA')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Indietro' }));
-    expect(await screen.findByRole('button', { name: /Rossi vs Gialli/ })).toBeTruthy();
   });
 });
