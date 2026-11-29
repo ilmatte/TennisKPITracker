@@ -173,9 +173,12 @@ export function Settings() {
     'permanent-error': 'Sospesa · intervento necessario',
   }[status];
   const userName = (user?.user_metadata as { full_name?: string } | undefined)?.full_name || user?.email;
-  const ownerLabel = activeFamily?.local_only || !owner
+  // The local workspace is always local_only: whether the data is shared depends on the sync mapping.
+  const ownerLabel = !syncOn || !mapping?.remote_family_id
     ? 'solo su questo dispositivo'
-    : owner.user_id === user?.id ? (userName ?? 'tu') : owner.member_email;
+    : mapping.role === 'owner'
+      ? (userName ?? 'tu')
+      : owner && owner.user_id !== user?.id ? owner.member_email : 'un altro account';
   const togglePanel = (panel: 'sharing' | 'info') => setOpenPanel(current => current === panel ? null : panel);
   const chevron = <svg className="stg-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>;
 
