@@ -41,7 +41,7 @@ interface OverlayState { direction: GestureDirection; server: Side; shotCount: n
 
 export function GesturePanel({
   server, shotCount, onShotCountChange, secondBall, onSecondBallChange, disabled, locked, lastPoint, onUndo, onEditShots,
-  onRecord, alternativeButtons, showCoach, onCoachDismiss, outcomeCountdownMs, readOnly,
+  onRecord, alternativeButtons, showCoach, onCoachDismiss, outcomeChoice, outcomeCountdownMs, readOnly,
 }: {
   server: Side;
   shotCount: number;
@@ -59,8 +59,10 @@ export function GesturePanel({
   alternativeButtons: boolean;
   showCoach: boolean;
   onCoachDismiss: () => void;
-  /** Outcome overlay countdown: when it runs out the generic outcome (Vinto / Perso) is recorded. */
-  outcomeCountdownMs: number;
+  /** The outcome overlay opens after the gesture; when false the generic outcome (Vinto / Perso) is recorded at once. */
+  outcomeChoice: boolean;
+  /** Outcome overlay countdown: when it runs out the generic outcome (Vinto / Perso) is recorded; null = no countdown. */
+  outcomeCountdownMs: number | null;
   /** The match is scored by another account: the pad and the controls only show the live state, and touching them
    *  calls onBlocked (the "Solo … può aggiornare" notice). shotCount and secondBall are then the scorer's live values. */
   readOnly?: { scorerName: string; onBlocked: () => void };
@@ -68,7 +70,7 @@ export function GesturePanel({
   if (readOnly) return <ReadOnlyGesturePanel shotCount={shotCount} secondBall={secondBall} lastPoint={lastPoint} {...readOnly} />;
   return <ScoringGesturePanel {...{
     server, shotCount, onShotCountChange, secondBall, onSecondBallChange, disabled, locked, lastPoint, onUndo, onEditShots,
-    onRecord, alternativeButtons, showCoach, onCoachDismiss, outcomeCountdownMs,
+    onRecord, alternativeButtons, showCoach, onCoachDismiss, outcomeChoice, outcomeCountdownMs,
   }} />;
 }
 
@@ -122,7 +124,7 @@ function ReadOnlyGesturePanel({ shotCount, secondBall, lastPoint, scorerName, on
 
 function ScoringGesturePanel({
   server, shotCount, onShotCountChange, secondBall, onSecondBallChange, disabled, locked, lastPoint, onUndo, onEditShots,
-  onRecord, alternativeButtons, showCoach, onCoachDismiss, outcomeCountdownMs,
+  onRecord, alternativeButtons, showCoach, onCoachDismiss, outcomeChoice, outcomeCountdownMs,
 }: {
   server: Side;
   shotCount: number;
@@ -138,7 +140,8 @@ function ScoringGesturePanel({
   alternativeButtons: boolean;
   showCoach: boolean;
   onCoachDismiss: () => void;
-  outcomeCountdownMs: number;
+  outcomeChoice: boolean;
+  outcomeCountdownMs: number | null;
 }) {
   const [dy, setDy] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -162,7 +165,8 @@ function ScoringGesturePanel({
     try { return await onRecord(entry); } finally { saving.current = false; }
   }
 
-  /** End of the rally: automatic double fault (rules A-lose, B-win) or the outcome overlay. */
+  /** End of the rally: automatic double fault (rules A-lose, B-win), the outcome overlay, or, with the outcome choice
+   *  off, the generic outcome at once. */
   async function endPoint(direction: GestureDirection) {
     if (inputOff || saving.current) return;
     const automatic = automaticOutcome(server, shotCount, direction);
@@ -171,6 +175,7 @@ function ScoringGesturePanel({
       return;
     }
     setToast(null);
+    if (!outcomeChoice) { await record({ direction, shotCount }); return; }
     setOverlay({ direction, server, shotCount });
   }
 
@@ -317,11 +322,12 @@ function ScoringGesturePanel({
   </div>;
 }
 
-/** "Com'è finito il punto?" sheet: two outcomes for the shots counted, a countdown that records the generic outcome,
- *  and a shot correction that pauses the countdown and recomputes the options. */
+/** "Com'è finito il punto?" sheet: two outcomes for the shots counted, a countdown that records the generic outcome
+ *  (none when countdownMs is null: the sheet waits for a choice or «Salta»), and a shot correction that pauses the
+ *  countdown and recomputes the options. */
 function OutcomeSheet({ direction, server, shotCount, secondBall, countdownMs, onFinish }: OverlayState & {
   secondBall: boolean;
-  countdownMs: number;
+  countdownMs: number | null;
   onFinish: (choice: OutcomeChoice | undefined, shots: number) => void;
 }) {
   const [shots, setShots] = useState(shotCount);
@@ -340,7 +346,7 @@ function OutcomeSheet({ direction, server, shotCount, secondBall, countdownMs, o
   }
   useEffect(() => { firstOptionRef.current?.focus(); }, []);
   useEffect(() => {
-    if (paused) return;
+    if (paused || countdownMs === null) return;
     const timer = window.setTimeout(() => finish(undefined), countdownMs);
     return () => window.clearTimeout(timer);
   }, [paused, countdownMs]);
@@ -365,14 +371,14 @@ function OutcomeSheet({ direction, server, shotCount, secondBall, countdownMs, o
         <div className="gs-sheet-titles">
           <div className="gs-sheet-kicker">{win ? 'PUNTO VINTO' : 'PUNTO PERSO'}</div>
           <h2 id="gs-sheet-title">Com’è finito il punto?</h2>
-          <p id="gs-sheet-sub">{paused ? 'In pausa · scegli quando vuoi' : 'Facoltativo · si chiude da solo'}</p>
+          <p id="gs-sheet-sub">{paused ? 'In pausa · scegli quando vuoi' : countdownMs === null ? 'Facoltativo · scegli quando vuoi' : 'Facoltativo · si chiude da solo'}</p>
         </div>
         <button className="gs-sheet-skip" onClick={() => finish(undefined)} aria-label={skipLabel}>
-          <svg className={`gs-ring${paused ? ' paused' : ''}`} width="44" height="44" viewBox="0 0 40 40" aria-hidden="true">
+          {countdownMs !== null && <svg className={`gs-ring${paused ? ' paused' : ''}`} width="44" height="44" viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="20" cy="20" r="16" fill="none" stroke="#D3DCEC" strokeWidth="3" />
             <circle className="gs-ring-progress" cx="20" cy="20" r="16" fill="none" stroke="#0B2A5B" strokeWidth="3" strokeLinecap="round" strokeDasharray="100.5"
               style={{ animationDuration: `${countdownMs}ms` }} />
-          </svg>
+          </svg>}
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>

@@ -592,7 +592,8 @@ export function Tracker() {
           alternativeButtons={preferences.alternativeButtons}
           showCoach={!preferences.gestureCoachSeen && !matchOver}
           onCoachDismiss={() => setPreferences({ gestureCoachSeen: true })}
-          outcomeCountdownMs={preferences.outcomeCountdownSeconds * 1000}
+          outcomeChoice={preferences.outcomeChoice}
+          outcomeCountdownMs={preferences.outcomeCountdownSeconds ? preferences.outcomeCountdownSeconds * 1000 : null}
           readOnly={readOnly ? { scorerName, onBlocked: showBlocked } : undefined}
         /> : readOnly ? <ReadOnlyControls
           shotCount={liveRally?.shotCount ?? 0}

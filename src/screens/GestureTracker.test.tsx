@@ -10,7 +10,7 @@ import { SyncProvider } from '../sync/SyncContext';
 import { db, ensureLocalWorkspace } from '../db/database';
 import { createMatch, createTournament } from '../db/sportsMutations';
 import { POINT_TYPE } from '../features/scoring/pointTypes';
-import { resetTrackerPreferencesCache, setTrackerPreferences, TRACKER_PREFERENCES_KEY } from '../features/settings/trackerPreferences';
+import { resetTrackerPreferencesCache, setTrackerPreferences, TRACKER_PREFERENCES_KEY, type TrackerPreferences } from '../features/settings/trackerPreferences';
 import type { Match, Point } from '../types';
 
 beforeEach(async () => {
@@ -52,8 +52,9 @@ function renderAt(pathname: string) {
   return userEvent.setup();
 }
 
-async function openGesture(firstServer: 'player' | 'opponent' = 'player', alternativeButtons = false) {
-  setTrackerPreferences({ layout: 'gesture', gestureCoachSeen: true, alternativeButtons, outcomeCountdownSeconds: 3 });
+async function openGesture(firstServer: 'player' | 'opponent' = 'player', alternativeButtons = false,
+  outcome: Partial<Pick<TrackerPreferences, 'outcomeChoice' | 'outcomeCountdownSeconds'>> = {}) {
+  setTrackerPreferences({ layout: 'gesture', gestureCoachSeen: true, alternativeButtons, outcomeCountdownSeconds: 3, outcomeChoice: true, ...outcome });
   const match = await seedMatch(firstServer);
   const user = renderAt(`/match/${match.id}`);
   const pad = await screen.findByRole('button', { name: /^Colpi: / });
@@ -182,6 +183,44 @@ describe('Partita in corso · Gestuale', () => {
     expect(screen.queryByRole('dialog', { name: 'Com’è finito il punto?' })).toBeNull();
   }, 10000);
 
+  it('the 2 s timer closes the sheet sooner, recording the generic outcome', async () => {
+    const { pad } = await openGesture('player', false, { outcomeCountdownSeconds: 2 });
+    fireEvent.click(pad); fireEvent.click(pad); fireEvent.click(pad);
+    fireEvent.keyDown(pad, { key: 'ArrowDown' });
+    await screen.findByRole('dialog', { name: 'Com’è finito il punto?' });
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    expect(await activePoints()).toHaveLength(0);
+    await waitFor(async () => expect(await activePoints()).toHaveLength(1), { timeout: 1500 });
+    expect((await activePoints())[0]).toMatchObject({ won: false, point_type_id: POINT_TYPE.lose, shot_count: 3 });
+  }, 10000);
+
+  it('with timer «Nessuno» the sheet stays open until an outcome or Salta', async () => {
+    const { user, pad } = await openGesture('player', false, { outcomeCountdownSeconds: 0 });
+    fireEvent.keyDown(pad, { key: 'ArrowUp' });
+    const sheet = await screen.findByRole('dialog', { name: 'Com’è finito il punto?' });
+    expect(within(sheet).getByText('Facoltativo · scegli quando vuoi')).toBeTruthy();
+    expect(sheet.querySelector('.gs-ring')).toBeNull();
+    await new Promise(resolve => setTimeout(resolve, 5500));
+    expect(screen.getByRole('dialog', { name: 'Com’è finito il punto?' })).toBeTruthy();
+    expect(await activePoints()).toHaveLength(0);
+    await user.click(within(sheet).getByText(/^Salta/));
+    await waitFor(async () => expect(await activePoints()).toHaveLength(1));
+    expect((await activePoints())[0]).toMatchObject({ won: true, point_type_id: POINT_TYPE.win });
+  }, 10000);
+
+  it('with the outcome choice off the point is saved at once, without the sheet', async () => {
+    const { user, pad } = await openGesture('player', true, { outcomeChoice: false });
+    fireEvent.click(pad); fireEvent.click(pad); fireEvent.click(pad);
+    drag(pad, -120);
+    await waitFor(async () => expect(await activePoints()).toHaveLength(1));
+    expect(screen.queryByRole('dialog', { name: 'Com’è finito il punto?' })).toBeNull();
+    expect((await activePoints())[0]).toMatchObject({ won: true, point_type_id: POINT_TYPE.win, shot_count: 3 });
+    fireEvent.click(pad); fireEvent.click(pad); fireEvent.click(pad);
+    await user.click(screen.getByRole('button', { name: 'Punto perso' }));
+    await waitFor(async () => expect(await activePoints()).toHaveLength(2));
+    expect(screen.queryByRole('dialog', { name: 'Com’è finito il punto?' })).toBeNull();
+  });
+
   it('the pencil opens the shot sheet; while it is open the pad ignores taps', async () => {
     const { user, pad } = await openGesture();
     await user.click(screen.getByRole('button', { name: 'Modifica numero di colpi' }));
@@ -228,35 +267,44 @@ describe('Partita in corso · Gestuale', () => {
     expect(JSON.parse(localStorage.getItem(TRACKER_PREFERENCES_KEY)!)).toMatchObject({ gestureCoachSeen: true });
   });
 
-  it('Impostazioni: the screen choice is saved; Pulsanti alternativi is disabled with Classico', async () => {
+  it('Impostazioni: the gesture panel appears only with Gestuale and keeps the saved alternative buttons', async () => {
     await ensureLocalWorkspace();
+    setTrackerPreferences({ alternativeButtons: true });
     const user = renderAt('/settings');
-    const toggle = await screen.findByRole('switch', { name: 'Pulsanti alternativi' });
-    expect((toggle as HTMLButtonElement).disabled).toBe(true);
+    await screen.findByRole('radio', { name: /Classico/ });
+    expect(screen.queryByRole('group', { name: 'Configura modalità gestuale' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Pulsanti alternativi' })).toBeNull();
     await user.click(screen.getByRole('radio', { name: /Gestuale/ }));
-    expect(screen.getByRole('radio', { name: /Gestuale/ }).getAttribute('aria-checked')).toBe('true');
-    expect((toggle as HTMLButtonElement).disabled).toBe(false);
-    await user.click(toggle);
+    const panel = screen.getByRole('group', { name: 'Configura modalità gestuale' });
+    const toggle = within(panel).getByRole('switch', { name: 'Pulsanti alternativi' });
     expect(toggle.getAttribute('aria-checked')).toBe('true');
-    expect(JSON.parse(localStorage.getItem(TRACKER_PREFERENCES_KEY)!)).toMatchObject({ layout: 'gesture', alternativeButtons: true });
+    await user.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(JSON.parse(localStorage.getItem(TRACKER_PREFERENCES_KEY)!)).toMatchObject({ layout: 'gesture', alternativeButtons: false });
+    await user.click(screen.getByRole('radio', { name: /Classico/ }));
+    expect(screen.queryByRole('group', { name: 'Configura modalità gestuale' })).toBeNull();
   });
 
-  it('Impostazioni: the outcome countdown is configurable only with Gestuale', async () => {
+  it('Impostazioni: the outcome timer follows the outcome choice switch', async () => {
     await ensureLocalWorkspace();
+    setTrackerPreferences({ layout: 'gesture' });
     const user = renderAt('/settings');
-    await screen.findByRole('switch', { name: 'Pulsanti alternativi' });
-    expect(screen.queryByRole('group', { name: 'Durata scelta esito' })).toBeNull();
-    await user.click(screen.getByRole('radio', { name: /Gestuale/ }));
-    const stepper = screen.getByRole('group', { name: 'Durata scelta esito' });
-    expect(within(stepper).getByText('7 s')).toBeTruthy();
-    await user.click(within(stepper).getByRole('button', { name: 'Aumenta durata' }));
-    await user.click(within(stepper).getByRole('button', { name: 'Aumenta durata' }));
-    expect(within(stepper).getByText('9 s')).toBeTruthy();
-    expect(JSON.parse(localStorage.getItem(TRACKER_PREFERENCES_KEY)!)).toMatchObject({ outcomeCountdownSeconds: 9 });
-    for (let index = 0; index < 10; index++) await user.click(within(stepper).getByRole('button', { name: 'Riduci durata' }));
-    expect(within(stepper).getByText('3 s')).toBeTruthy();
-    expect((within(stepper).getByRole('button', { name: 'Riduci durata' }) as HTMLButtonElement).disabled).toBe(true);
-    await user.click(screen.getByRole('radio', { name: /Classico/ }));
-    expect(screen.queryByRole('group', { name: 'Durata scelta esito' })).toBeNull();
+    const panel = await screen.findByRole('group', { name: 'Configura modalità gestuale' });
+    const choice = within(panel).getByRole('switch', { name: 'Scelta esito del punto' });
+    expect(choice.getAttribute('aria-checked')).toBe('true');
+    const timer = within(panel).getByRole('radiogroup', { name: 'Timer scelta esito' });
+    expect(within(timer).getByRole('radio', { name: '3 s' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(panel).getByText(/si chiude da solo dopo 3 s/)).toBeTruthy();
+    await user.click(within(timer).getByRole('radio', { name: 'Nessuno' }));
+    expect(within(timer).getByRole('radio', { name: 'Nessuno' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(timer).getByRole('radio', { name: '3 s' }).getAttribute('aria-checked')).toBe('false');
+    expect(within(panel).getByText('Il foglio resta aperto finché scegli un esito o tocchi «Salta».')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem(TRACKER_PREFERENCES_KEY)!)).toMatchObject({ outcomeCountdownSeconds: 0 });
+    await user.click(within(timer).getByRole('radio', { name: '5 s' }));
+    expect(within(panel).getByText(/si chiude da solo dopo 5 s/)).toBeTruthy();
+    await user.click(choice);
+    expect(choice.getAttribute('aria-checked')).toBe('false');
+    expect(within(panel).queryByRole('radiogroup', { name: 'Timer scelta esito' })).toBeNull();
+    expect(JSON.parse(localStorage.getItem(TRACKER_PREFERENCES_KEY)!)).toMatchObject({ outcomeChoice: false, outcomeCountdownSeconds: 5 });
   });
 });

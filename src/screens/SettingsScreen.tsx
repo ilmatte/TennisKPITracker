@@ -15,7 +15,7 @@ import { invitePath, syncActivationTarget } from '../features/families/sharingSt
 import { useSync } from '../sync/SyncContextDefinition';
 import { stamp, queueOperation } from './shared';
 import { BrandBar } from './BrandBar';
-import { MAX_OUTCOME_COUNTDOWN_SECONDS, MIN_OUTCOME_COUNTDOWN_SECONDS, useTrackerPreferences } from '../features/settings/trackerPreferences';
+import { OUTCOME_COUNTDOWN_OPTIONS, useTrackerPreferences } from '../features/settings/trackerPreferences';
 import settingsBackground from '../assets/background-settings.png';
 import type { Club, Game, Match, Opponent, Player, Point, TennisSet, Tournament } from '../types';
 export function Settings() {
@@ -227,23 +227,34 @@ export function Settings() {
             <strong>{label}</strong><small>{hint}</small>
           </button>)}
       </div>
-      <div className={`stg-row${gestureLayout ? '' : ' stg-row-off'}`}>
-        <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="8.5" height="12" rx="4.25" /><rect x="13" y="6" width="8.5" height="12" rx="4.25" /><path d="M6.75 9.5v5M15 12h4.5" /></svg></span>
-        <span className="stg-text"><strong>Pulsanti alternativi</strong><small>{gestureLayout ? 'Vinto / Perso senza trascinare' : 'Disponibile con la schermata Gestuale'}</small></span>
-        <button className={`stg-toggle${gestureLayout && trackerPreferences.alternativeButtons ? ' on' : ''}`} role="switch"
-          aria-checked={gestureLayout && trackerPreferences.alternativeButtons} aria-label="Pulsanti alternativi" disabled={!gestureLayout}
-          onClick={() => setTrackerPreferences({ alternativeButtons: !trackerPreferences.alternativeButtons })}><span /></button>
-      </div>
-      {gestureLayout && <div className="stg-row">
-        <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6" /></svg></span>
-        <span className="stg-text"><strong id="stg-countdown-title">Durata scelta esito</strong><small>Poi registra Vinto / Perso</small></span>
-        <span className="stg-stepper" role="group" aria-labelledby="stg-countdown-title">
-          <button aria-label="Riduci durata" disabled={trackerPreferences.outcomeCountdownSeconds <= MIN_OUTCOME_COUNTDOWN_SECONDS}
-            onClick={() => setTrackerPreferences({ outcomeCountdownSeconds: trackerPreferences.outcomeCountdownSeconds - 1 })}>−</button>
-          <output aria-live="polite">{trackerPreferences.outcomeCountdownSeconds} s</output>
-          <button aria-label="Aumenta durata" disabled={trackerPreferences.outcomeCountdownSeconds >= MAX_OUTCOME_COUNTDOWN_SECONDS}
-            onClick={() => setTrackerPreferences({ outcomeCountdownSeconds: trackerPreferences.outcomeCountdownSeconds + 1 })}>+</button>
-        </span>
+      {gestureLayout && <div className="stg-gesture-panel" role="group" aria-labelledby="stg-gesture-panel-title">
+        <span className="stg-gesture-panel-tip" aria-hidden="true" />
+        <div className="stg-gesture-panel-title" id="stg-gesture-panel-title">Configura modalità gestuale</div>
+        <div className="stg-gesture-option divided">
+          <span className="stg-text"><strong id="stg-alt-title">Pulsanti alternativi</strong><small id="stg-alt-sub">Vinto / Perso sotto il pad, per segnare il punto senza trascinare</small></span>
+          <button className={`stg-toggle${trackerPreferences.alternativeButtons ? ' on' : ''}`} role="switch"
+            aria-checked={trackerPreferences.alternativeButtons} aria-labelledby="stg-alt-title" aria-describedby="stg-alt-sub"
+            onClick={() => setTrackerPreferences({ alternativeButtons: !trackerPreferences.alternativeButtons })}><span /></button>
+        </div>
+        <div className="stg-gesture-option">
+          <span className="stg-text"><strong id="stg-choice-title">Scelta esito del punto</strong><small id="stg-choice-sub">Dopo il gesto chiede il tipo: vincente, ace, errore forzato o non forzato…</small></span>
+          <button className={`stg-toggle${trackerPreferences.outcomeChoice ? ' on' : ''}`} role="switch"
+            aria-checked={trackerPreferences.outcomeChoice} aria-labelledby="stg-choice-title" aria-describedby="stg-choice-sub"
+            onClick={() => setTrackerPreferences({ outcomeChoice: !trackerPreferences.outcomeChoice })}><span /></button>
+        </div>
+        {trackerPreferences.outcomeChoice && <div className="stg-timer">
+          <div className="stg-timer-title" id="stg-timer-title">Timer scelta esito</div>
+          <div className="stg-timer-options" role="radiogroup" aria-labelledby="stg-timer-title" aria-describedby="stg-timer-help">
+            {OUTCOME_COUNTDOWN_OPTIONS.map(seconds => {
+              const selected = trackerPreferences.outcomeCountdownSeconds === seconds;
+              return <button key={seconds} role="radio" aria-checked={selected} className={selected ? 'selected' : ''}
+                onClick={() => setTrackerPreferences({ outcomeCountdownSeconds: seconds })}>{seconds ? `${seconds} s` : 'Nessuno'}</button>;
+            })}
+          </div>
+          <p className="stg-timer-help" id="stg-timer-help" aria-live="polite">{trackerPreferences.outcomeCountdownSeconds
+            ? `Il foglio si chiude da solo dopo ${trackerPreferences.outcomeCountdownSeconds} s: il punto resta salvato come vinto/perso, senza tipo.`
+            : 'Il foglio resta aperto finché scegli un esito o tocchi «Salta».'}</p>
+        </div>}
       </div>}
       <div className="stg-row">
         <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.3L4 9" /><path d="M4 4v5h5" /><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15" /><path d="M20 20v-5h-5" /></svg></span>

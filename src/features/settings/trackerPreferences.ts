@@ -11,24 +11,34 @@ export interface TrackerPreferences {
   alternativeButtons: boolean;
   /** The gesture screen's first-use guide was dismissed. */
   gestureCoachSeen: boolean;
-  /** Gesture screen only: seconds before the "Com'è finito il punto?" sheet records the generic outcome. */
-  outcomeCountdownSeconds: number;
+  /** Gesture screen only: after the gesture, the "Com'è finito il punto?" sheet asks for the outcome type. When off, the
+   *  point is recorded at once with the generic won/lost outcome. */
+  outcomeChoice: boolean;
+  /** Gesture screen only: seconds before the outcome sheet records the generic outcome; 0 = it never closes by itself. */
+  outcomeCountdownSeconds: OutcomeCountdownSeconds;
 }
 
-export const MIN_OUTCOME_COUNTDOWN_SECONDS = 3;
-export const MAX_OUTCOME_COUNTDOWN_SECONDS = 15;
+export const OUTCOME_COUNTDOWN_OPTIONS = [2, 3, 5, 0] as const;
+export type OutcomeCountdownSeconds = typeof OUTCOME_COUNTDOWN_OPTIONS[number];
 
 export const DEFAULT_TRACKER_PREFERENCES: TrackerPreferences = {
   layout: 'classic',
   alternativeButtons: false,
   gestureCoachSeen: false,
-  outcomeCountdownSeconds: 7,
+  outcomeChoice: true,
+  outcomeCountdownSeconds: 3,
 };
 
-/** Whole seconds within the allowed range; anything else falls back to the default. */
-export function normalizeOutcomeCountdown(value: unknown): number {
+/** One of the offered options. Values saved by the former 3–15 s stepper (always written, default 7) are migrated:
+ *  7 becomes the new default 3, the others the nearest option (4 → 3, 6 and up → 5). Idempotent on the options. */
+export function normalizeOutcomeCountdown(value: unknown): OutcomeCountdownSeconds {
   if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_TRACKER_PREFERENCES.outcomeCountdownSeconds;
-  return Math.min(MAX_OUTCOME_COUNTDOWN_SECONDS, Math.max(MIN_OUTCOME_COUNTDOWN_SECONDS, Math.round(value)));
+  if ((OUTCOME_COUNTDOWN_OPTIONS as readonly number[]).includes(value)) return value as OutcomeCountdownSeconds;
+  if (value === 7) return DEFAULT_TRACKER_PREFERENCES.outcomeCountdownSeconds;
+  if (value < 0) return DEFAULT_TRACKER_PREFERENCES.outcomeCountdownSeconds;
+  if (value < 2.5) return 2;
+  if (value <= 4.5) return 3;
+  return 5;
 }
 
 export const TRACKER_PREFERENCES_KEY = 'tennis-kpi-tracker-preferences';
@@ -48,6 +58,7 @@ function parse(raw: string | null): TrackerPreferences {
       layout: stored.layout === 'gesture' ? 'gesture' : 'classic',
       alternativeButtons: stored.alternativeButtons === true,
       gestureCoachSeen: stored.gestureCoachSeen === true,
+      outcomeChoice: stored.outcomeChoice !== false, // absent before the setting existed: on
       outcomeCountdownSeconds: normalizeOutcomeCountdown(stored.outcomeCountdownSeconds),
     };
   } catch {
