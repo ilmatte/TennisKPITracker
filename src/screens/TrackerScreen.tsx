@@ -3,9 +3,9 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getMatchPoints } from '../db/database';
-import { STATUS, statusLabel } from '../features/statuses/statuses';
+import { STATUS } from '../features/statuses/statuses';
 import { nextPointNumber } from '../db/pointNumbers';
-import { deriveGameScore, deriveGameStatusId, deriveSetStatusId, gameStatusId, setStatusId, visibleGameNumbers, visibleSetNumbers, deriveSetScore, getGameServer, getServer, isActionAvailable, matchWinner, serverOverrideKey, tiebreakServer, type ServerOverrides, type Side, isSetComplete, unavailableReason, isSuperTiebreakSet, nextGameNumber, pointsToGame, tiebreakTarget, resolvePointAction, sortedPoints, latestMatchPoint, type PointAction, type PointActionResult } from '../features/scoring/scoring';
+import { courtChangeBeforeGame, tiebreakCourtChange, deriveGameScore, gameStatusId, setStatusId, visibleGameNumbers, visibleSetNumbers, deriveSetScore, getGameServer, getServer, isActionAvailable, matchWinner, serverOverrideKey, tiebreakServer, type ServerOverrides, type Side, isSetComplete, unavailableReason, isSuperTiebreakSet, nextGameNumber, pointsToGame, tiebreakTarget, resolvePointAction, sortedPoints, latestMatchPoint, type PointAction, type PointActionResult } from '../features/scoring/scoring';
 import { resolvePointOutcome } from '../features/scoring/gestureOutcome';
 import { useTrackerPreferences } from '../features/settings/trackerPreferences';
 import { GesturePanel, type GestureRecord } from './GestureTracker';
@@ -28,6 +28,11 @@ import { matchDurationSeconds, matchStartedAt, withStatusTiming } from '../featu
 import { MatchEditor } from './MatchesScreen';
 import { UpcomingMatch } from './UpcomingMatchScreen';
 import { stamp, mutationError, queueOperation } from './shared';
+import { MatchProgress } from './MatchProgress';
+import { useAuth } from '../features/auth/AuthContext';
+import { useSync } from '../sync/SyncContextDefinition';
+import { assertCanScore, getSignedInUserId, isScoringLocked, scorerAfterChange } from '../features/matches/matchScorer';
+import { takeOverMatchScoring, useLiveRally, useScorerName } from '../features/matches/useMatchScoring';
 import type { Game, Match, Point, ScoredPoint, TennisSet } from '../types';
 export function Tracker() {
   const { id } = useParams();
@@ -75,6 +80,37 @@ export function Tracker() {
   const gestureLayout = preferences.layout === 'gesture';
   const swipeHandled = useRef(false);
 
+  // Match scorer: while the match is In corso only its scorer updates it; everyone else follows it read-only, with the
+  // score pulled in real time (Realtime on the family row, plus a slow poll as a fallback) and the rally being played
+  // (shots, ball) broadcast by the scorer's device.
+  const { user } = useAuth();
+  const { mapping, syncNow } = useSync();
+  const remoteFamilyId = mapping?.enabled && mapping.user_id === user?.id ? mapping.remote_family_id : null;
+  const readOnly = match ? isScoringLocked(match, user?.id ?? null) : false;
+  const scorerName = useScorerName(remoteFamilyId, readOnly ? match?.started_by : null) ?? 'il segnapunti';
+  const liveRally = useLiveRally({
+    matchId: id ?? '',
+    enabled: Boolean(remoteFamilyId && match?.status_id === STATUS.in_progress),
+    scorer: !readOnly,
+    rally: { shotCount, secondServe },
+  });
+  const [blockedNotice, setBlockedNotice] = useState(0);
+  const [takingOver, setTakingOver] = useState(false);
+  useEffect(() => {
+    if (!readOnly) return;
+    // Losing the scoring (another member took over): the rally in progress and any open sheet are dropped.
+    setShotCount(0);
+    setSecondServe(false);
+    setShotSheetOpen(false);
+    setMatchMenuOpen(false);
+    setEditingMatch(false);
+    setEditingSet(null);
+    setEditingGame(null);
+    setEditingPoint(null);
+    const poll = window.setInterval(() => { void syncNow(); }, 15000);
+    return () => window.clearInterval(poll);
+  }, [readOnly, syncNow]);
+
   // Only the sets listed by visibleSetNumbers can be selected: when the selected one is no longer listed (e.g. the
   // point that concluded the previous set was undone), the selection falls back to the last listed set.
   const shownSetNumbers = match
@@ -107,11 +143,11 @@ export function Tracker() {
   const matchHasWinner = winnerSide !== null;
   // A match with a winner is completed automatically (also for matches finished before this rule existed).
   useEffect(() => {
-    if (match && matchHasWinner && match.status_id === STATUS.in_progress) {
+    if (match && matchHasWinner && match.status_id === STATUS.in_progress && !isScoringLocked(match, user?.id ?? null)) {
       void setMatchStatus(match.family_id, match.id, STATUS.completed, matchStartedAt(match, points)).catch(cause =>
         setTrackerError(cause instanceof Error ? cause.message : 'Impossibile completare la partita.'));
     }
-  }, [match?.id, match?.status_id, matchHasWinner]);
+  }, [match?.id, match?.status_id, matchHasWinner, readOnly]);
   useEffect(() => {
     // A finished match has no next set to move to (it would show a non-existent deciding set and its changeover).
     if (!match || matchHasWinner) return;
@@ -128,10 +164,6 @@ export function Tracker() {
   // A finished match accepts no more points: outcome buttons, shot counter and first/second ball selector are disabled.
   const matchOver = matchHasWinner || match.status_id === STATUS.completed;
   const activeMatch = match;
-
-  function selectGame(number: number) {
-    setSelectedGame(number === currentGameNumber ? null : number);
-  }
 
   async function savePoint(action: PointAction) {
     if (matchOver || gameComplete || !isActionAvailable(action, currentServer, shotCount)) return;
@@ -164,6 +196,7 @@ export function Tracker() {
         if (!currentMatch || currentMatch.family_id !== activeMatch.family_id || currentMatch.deleted) {
           throw new Error('La partita non è più attiva nello spazio corrente.');
         }
+        assertCanScore(currentMatch);
         const existingSet = await db.sets.where('[match_id+set_number]').equals([currentMatch.id, selectedSetNumber]).first();
         const tennisSet: TennisSet = existingSet ? {
           ...existingSet,
@@ -246,10 +279,14 @@ export function Tracker() {
       await db.sets.put(updatedSet);
       await db.games.put(updatedGame);
       await db.points.add(point);
-      // The match clock starts with the first point scored (older matches take the time of their first point).
-      if (!currentMatch.started_at) {
+      // The match clock starts with the first point scored (older matches take the time of their first point), and a
+      // match In corso with no scorer yet is scored from now on by who records this point.
+      const scorer = getSignedInUserId();
+      const claimsScoring = currentMatch.status_id === STATUS.in_progress && !currentMatch.started_by && scorer !== null;
+      if (!currentMatch.started_at || claimsScoring) {
         const startedMatch: Match = {
-          ...currentMatch, started_at: matchStartedAt(currentMatch, scoredPoints) ?? created_at,
+          ...currentMatch, started_at: currentMatch.started_at ?? matchStartedAt(currentMatch, scoredPoints) ?? created_at,
+          ...(claimsScoring ? { started_by: scorer } : {}),
           updated_at: created_at, version: currentMatch.version + 1,
         };
         await db.matches.put(startedMatch);
@@ -293,8 +330,29 @@ export function Tracker() {
     setShotCount(count => Math.min(99, count + 1));
   }
   function openShotSheet() {
+    if (readOnly) return;
     setShotDraft(shotCount);
     setShotSheetOpen(true);
+  }
+
+  /** A touch on a control of the read-only screen: the "Solo … può aggiornare" notice (re-shown on every touch). */
+  function showBlocked() {
+    setBlockedNotice(Date.now());
+  }
+
+  /** "Prendi il controllo": this account becomes the scorer; whoever scored until now gets the read-only screen. */
+  async function takeOver() {
+    if (!remoteFamilyId || !window.confirm(`Vuoi segnare tu i punti di questa partita? ${scorerName} passerà alla sola visualizzazione.`)) return;
+    setTakingOver(true);
+    try {
+      await takeOverMatchScoring(remoteFamilyId, activeMatch.id);
+      await syncNow();
+      setTrackerError(null);
+    } catch (cause) {
+      setTrackerError(cause instanceof Error ? cause.message : 'Impossibile prendere il controllo.');
+    } finally {
+      setTakingOver(false);
+    }
   }
 
   /** Corrects who serves the selected game; the following games keep alternating from this one. */
@@ -418,18 +476,14 @@ export function Tracker() {
     .sort((a, b) => b - a)
     .map(number => ({ number, score: deriveSetScore(points, number, match), completed: completedSetNumbers.includes(number) }));
   const hasConcludedSets = completedSetNumbers.length > 0;
-  // Set buttons: the sets played so far and, while the match is open, only the first set not yet concluded.
-  const setTabs = shownSetNumbers
-    .map(set_number => ({ set_number, status_id: deriveSetStatusId(points, set_number, match) }));
   const gameScore = deriveGameScore(gamePoints, match.deuce_single_point, currentTiebreak);
   // Change of ends: before every even game of a set (after the odd ones), every 6 points of a tie-break, and at the
   // start of a set when the previous set ended with an odd number of games (a tie-break counts as one game).
-  const previousSetScore = selectedSetNumber > 1 ? deriveSetScore(points, selectedSetNumber - 1, match) : null;
-  const startOfSetChange = gameNumber === 1 && gamePoints.length === 0 && previousSetScore !== null
-    && (previousSetScore.player + previousSetScore.opponent) % 2 === 1;
-  const tiebreakChange = currentTiebreak !== null && gamePoints.length > 0 && gamePoints.length % 6 === 0;
-  const oddGameChange = currentTiebreak === null && gameNumber > 1 && gameNumber % 2 === 0 && gamePoints.length === 0;
-  const courtChangeDue = !matchOver && selectedGame === null && !gameComplete && (startOfSetChange || tiebreakChange || oddGameChange);
+  // The popup is only for the scorer: who follows the match sees the change as a row of the match progress.
+  const changeBeforeGame = gamePoints.length === 0 && courtChangeBeforeGame(points, match, selectedSetNumber, gameNumber);
+  const startOfSetChange = changeBeforeGame && gameNumber === 1;
+  const tiebreakChange = tiebreakCourtChange(currentTiebreak, gamePoints.length);
+  const courtChangeDue = !readOnly && !matchOver && selectedGame === null && !gameComplete && (changeBeforeGame || tiebreakChange);
   const changeoverKey = courtChangeDue ? `${match.id}:${selectedSetNumber}:${gameNumber}:${gamePoints.length}` : null;
   const changeoverReason = startOfSetChange ? 'inizio set' : tiebreakChange ? `tie-break · ${gamePoints.length} punti` : 'game dispari';
   // Match time in the top bar: runs from the first point, frozen at the total duration once the match is completed.
@@ -461,9 +515,13 @@ export function Tracker() {
       </button>
       <h1 className="cg-visually-hidden">{currentTiebreak ? tiebreakLabel : 'Partita in corso'}</h1>
       <MatchClock startedAt={clockStartedAt} endedAt={clockEndedAt} />
-      <button className="cg-round-button cg-menu" onClick={() => setMatchMenuOpen(true)} aria-label="Menu partita">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="5" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="12" cy="19" r="2.2" /></svg>
-      </button>
+      {readOnly
+        ? <div className="cg-round-button cg-menu cg-viewer-eye" title="Stai guardando">
+          <svg role="img" aria-label="Solo visualizzazione" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C8F03A" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+        </div>
+        : <button className="cg-round-button cg-menu" onClick={() => setMatchMenuOpen(true)} aria-label="Menu partita">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="12" cy="5" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="12" cy="19" r="2.2" /></svg>
+        </button>}
       <div className="cg-scores">
         <div className="cg-score-card">
           <span>{playerName}</span>
@@ -502,14 +560,28 @@ export function Tracker() {
           <div className="cg-set-pill"><span className="cg-dot" />Set {selectedSetNumber}&nbsp;&nbsp;•&nbsp;&nbsp;{setScore.player}-{setScore.opponent}</div>
         </div>}
     </header>
+    <div className="cg-scroll-wrap">
+    {blockedNotice > 0 && <ReadOnlyNotice key={blockedNotice} scorerName={scorerName} onDone={() => setBlockedNotice(0)} />}
+    <div className="cg-scroll">
+    <div className="cg-scroll-inner">
     <img className="cg-wave" src={currentGameBackground} alt="" />
     <div className="cg-body">
-      <section className={`cg-panel${gestureLayout ? ' gs-layout' : ''}`}>
+      <section className={`cg-panel${gestureLayout ? ' gs-layout' : ''}${readOnly ? ' cg-readonly' : ''}`}>
+        {readOnly && !gestureLayout && <div className="cg-viewer-card">
+          <span className="cg-viewer-icon" aria-hidden="true">{eyeIcon(24)}</span>
+          <div className="cg-viewer-text">
+            <strong>Stai guardando</strong>
+            <span>La aggiorna <b>{scorerName}</b>. Punteggio in tempo reale.</span>
+          </div>
+        </div>}
+        {readOnly && remoteFamilyId && <button type="button" className="cg-take-over" disabled={takingOver} onClick={() => void takeOver()}>
+          Prendi il controllo
+        </button>}
         {gestureLayout ? <GesturePanel
           server={currentServer}
-          shotCount={shotCount}
+          shotCount={readOnly ? liveRally?.shotCount ?? 0 : shotCount}
           onShotCountChange={setShotCount}
-          secondBall={secondServe}
+          secondBall={readOnly ? liveRally?.secondServe ?? false : secondServe}
           onSecondBallChange={setSecondServe}
           disabled={matchOver || gameComplete}
           locked={shotSheetOpen || matchMenuOpen || editingPoint !== null || editingMatch || editingSet !== null || editingGame !== null}
@@ -521,6 +593,15 @@ export function Tracker() {
           showCoach={!preferences.gestureCoachSeen && !matchOver}
           onCoachDismiss={() => setPreferences({ gestureCoachSeen: true })}
           outcomeCountdownMs={preferences.outcomeCountdownSeconds * 1000}
+          readOnly={readOnly ? { scorerName, onBlocked: showBlocked } : undefined}
+        /> : readOnly ? <ReadOnlyControls
+          shotCount={liveRally?.shotCount ?? 0}
+          secondServe={liveRally?.secondServe ?? false}
+          showServe={currentServer === 'player'}
+          scorerName={scorerName}
+          lostActions={lostActions}
+          wonActions={wonActions}
+          onBlocked={showBlocked}
         /> : <>
         <div className="cg-shots">
           <button className="cg-shots-count" onClick={openShotSheet} disabled={matchOver} aria-label={`Modifica numero di colpi: ${shotCount}`}>
@@ -560,42 +641,14 @@ export function Tracker() {
         {gameComplete && <p className="cg-note">Game concluso.</p>}
         {trackerError && <p className="family-feedback error" role="alert">{trackerError}</p>}
 
-        <div className="cg-details">
-          {match.number_of_sets > 1 && <div className="cg-chip-row" aria-label="Seleziona set">{setTabs.map(({ set_number, status_id }) =>
-            <button key={set_number} className={`cg-chip${set_number === selectedSetNumber ? ' active' : ''}`} onClick={() => { setSetNumber(set_number); setSelectedGame(null); }}>
-              {isSuperTiebreakSet(match, set_number) ? 'Super tie-break' : `Set ${set_number}`}<span>{statusLabel(status_id, 'set')}</span>
-            </button>
-          )}</div>}
-          {/* A deciding super tie-break is the only game of its set: its set button already represents it. */}
-          {!isSuperTiebreakSet(match, selectedSetNumber) && <div className="cg-chip-row" aria-label="Seleziona game">
-            {shownGameNumbers.map(number => {
-              const selectedPoints = sortedPoints(points, selectedSetNumber, number);
-              const target = tiebreakTarget(points, match, selectedSetNumber, number);
-              const result = pointsToGame(selectedPoints, 'player', match.deuce_single_point, target);
-              const statusId = deriveGameStatusId(points, match, selectedSetNumber, number);
-              // A concluded game keeps its result next to the status ("Concluso · 1-0" for the side that won it).
-              const label = result ? `${statusLabel(statusId, 'game')} · ${result.player}-${result.opponent}` : statusLabel(statusId, 'game');
-              const isCurrent = number === currentGameNumber && !selectedSetFinished;
-              return <button key={number} className={`cg-chip${number === gameNumber ? ' active' : ''}${isCurrent ? ' current' : ''}`} onClick={() => selectGame(number)}>
-                {target ? tiebreakLabel : `Game ${number}`}<span>{label}</span>
-              </button>;
-            })}
-          </div>}
-          {gamePoints.length > 0 && <div className="cg-history">
-            <h3>{isSuperTiebreakSet(match, selectedSetNumber) ? 'Punti del super tie-break' : `Punti del game ${gameNumber}`}</h3>
-            {gamePoints.map(point => <div className="cg-history-row" key={point.id}>
-              <span>{point.point_number}</span><strong>{point.won ? playerName : opponentName}</strong>
-              <span>{point.shot_count} colpi</span>
-              <span className="cg-history-actions">
-                <button onClick={() => setEditingPoint(point)}>Modifica</button>
-                <button onClick={() => void removePoint(point)}>Elimina</button>
-              </span>
-            </div>)}
-          </div>}
-        </div>
+        <MatchProgress match={match} points={points} matchOver={matchOver} playerName={playerName} opponentName={opponentName}
+          pointActions={readOnly ? undefined : { onEdit: point => setEditingPoint(point), onDelete: point => void removePoint(point) }} />
       </section>
     </div>
     <img className="cg-footer" src={currentGameFooter} alt="" aria-hidden="true" />
+    </div>
+    </div>
+    </div>
     {changeoverKey && changeoverKey !== dismissedChangeover && <CourtChangeOverlay key={changeoverKey}
       subtitle={`Set ${selectedSetNumber}  •  ${setScore.player}-${setScore.opponent}  ·  ${changeoverReason}`}
       playerName={playerName} opponentName={opponentName} onClose={() => setDismissedChangeover(changeoverKey)} />}
@@ -671,13 +724,75 @@ async function setMatchStatus(familyId: string, matchId: string, statusId: Match
       throw new Error('La partita non è più attiva nello spazio corrente.');
     }
     if (current.status_id === statusId) return;
+    assertCanScore(current);
     const updated_at = stamp();
     const updated = withStatusTiming(current, {
       ...current, started_at: current.started_at ?? startedAt ?? null, status_id: statusId, updated_at, version: current.version + 1,
+      // Reopening a match (In corso again) makes whoever reopens it the scorer.
+      started_by: scorerAfterChange(current, statusId),
     }, updated_at);
     await db.matches.put(updated);
     await db.syncQueue.put(queueOperation(familyId, 'matches', updated, updated_at));
   });
+}
+
+const eyeIcon = (size: number) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#C8F03A" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>;
+const lockIcon = (size: number, color: string) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
+const READ_ONLY_NOTICE_MS = 2500;
+
+/** Non-blocking notice shown when a control of the read-only screen is touched; it closes by itself. */
+function ReadOnlyNotice({ scorerName, onDone }: { scorerName: string; onDone: () => void }) {
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+  useEffect(() => {
+    const timer = window.setTimeout(() => onDoneRef.current(), READ_ONLY_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return <div className="cg-readonly-toast" role="status">
+    <span className="cg-readonly-toast-icon">{lockIcon(18, '#C8F03A')}</span>
+    <span>Solo {scorerName} può aggiornare questa partita</span>
+  </div>;
+}
+
+/** Classic screen, read-only: the shot counter, the ball selector and the six outcomes stay visible but disabled
+ *  (aria-disabled, so that a touch shows the notice); the shots and the ball are the scorer's live values. */
+function ReadOnlyControls({ shotCount, secondServe, showServe, scorerName, lostActions, wonActions, onBlocked }: {
+  shotCount: number;
+  secondServe: boolean;
+  showServe: boolean;
+  scorerName: string;
+  lostActions: { action: PointAction; label: string; icon: string }[];
+  wonActions: { action: PointAction; label: string; icon: string }[];
+  onBlocked: () => void;
+}) {
+  return <div className="cg-ro-controls" role="group" aria-label="Controlli di gioco, disattivati">
+    <div className="cg-shots cg-ro-shots">
+      <button type="button" className="cg-shots-count" aria-disabled="true" onClick={onBlocked} aria-label={`Colpi dello scambio: ${shotCount}. Non modificabile`}>
+        <span>Colpi</span>
+        <strong>{shotCount}</strong>
+      </button>
+      <button type="button" className="cg-ro-add" aria-disabled="true" onClick={onBlocked} aria-label="Aggiungi un colpo. Non disponibile">
+        {lockIcon(20, '#0B2A5B')}
+        <span className="cg-ro-add-label"><strong>Colpo</strong><small>aggiorna {scorerName}</small></span>
+      </button>
+    </div>
+    {showServe && <div className="cg-serve-balls" role="group" aria-label="Servizio">
+      <span>Servizio</span>
+      <button type="button" className={secondServe ? '' : 'selected'} aria-pressed={!secondServe} aria-disabled="true" onClick={onBlocked}>Solo 1ª palla</button>
+      <button type="button" className={secondServe ? 'selected' : ''} aria-pressed={secondServe} aria-disabled="true" onClick={onBlocked}>Anche 2ª palla</button>
+    </div>}
+    <div className="cg-actions" role="group" aria-label="Punto perso">
+      {lostActions.map(item => <button type="button" key={item.action} className="cg-action" aria-disabled="true" onClick={onBlocked}>
+        <img src={item.icon} alt="" /><span>{item.label}</span>
+      </button>)}
+    </div>
+    <div className="cg-spacer" />
+    <div className="cg-actions" role="group" aria-label="Punto vinto">
+      {wonActions.map(item => <button type="button" key={item.action} className="cg-action" aria-disabled="true" onClick={onBlocked}>
+        <img src={item.icon} alt="" /><span>{item.label}</span>
+      </button>)}
+    </div>
+  </div>;
 }
 
 const CHANGEOVER_SECONDS = 90;

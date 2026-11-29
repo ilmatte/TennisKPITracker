@@ -16,13 +16,14 @@ import type {
   TennisSet,
   Tournament,
 } from '../types';
-import type { RemoteChange, SyncRepository } from './contracts';
+import type { ApplyRecordResult, RemoteChange, SyncRepository } from './contracts';
 import { readRecordBaseline, saveSyncMapping, writeRecordBaseline } from './syncState';
 import { syncEntityOrder } from './supabaseRepository';
 import { normalizeUiError } from '../services/uiMessages';
 import { migrateLegacyStatus } from '../features/statuses/statuses';
 import { migrateLegacyPlayerRanking } from '../features/players/fitpRankings';
 import { migrateLegacyMatch } from '../features/matches/legacyMatch';
+import { isScoringLocked } from '../features/matches/matchScorer';
 
 const PAGE_SIZE = 200;
 const INITIAL_COMPLETE = '__complete__';
@@ -37,6 +38,9 @@ export interface SyncResult {
   downloaded: number;
   conflicts: SyncConflict[];
   pending: number;
+  /** Local changes refused by the server because their match In corso is scored by another account: they were
+   *  discarded and the server version restored. */
+  rejected: number;
 }
 
 function storeFor(type: SyncEntityType): Table {
@@ -200,6 +204,31 @@ function makeConflict(
   };
 }
 
+/** The match a sets/games/points/matches record belongs to, read from the local database. */
+async function localMatchOf(type: SyncEntityType, payload: Record<string, unknown>): Promise<Match | undefined> {
+  switch (type) {
+    case 'matches': return payload as unknown as Match;
+    case 'sets': return db.matches.get(String(payload.match_id));
+    case 'games': {
+      const set = await db.sets.get(String(payload.set_id));
+      return set ? db.matches.get(set.match_id) : undefined;
+    }
+    case 'points': {
+      const game = await db.games.get(String(payload.game_id));
+      const set = game ? await db.sets.get(game.set_id) : undefined;
+      return set ? db.matches.get(set.match_id) : undefined;
+    }
+    default: return undefined;
+  }
+}
+
+/** True for a record of a match In corso scored by another account: the server version always wins (the local
+ *  changes would be refused anyway), e.g. after another family member took over the scoring. */
+async function lockedByAnotherScorer(type: SyncEntityType, payload: Record<string, unknown>, userId: string | null): Promise<boolean> {
+  const match = await localMatchOf(type, payload);
+  return Boolean(match && userId && isScoringLocked(match, userId));
+}
+
 async function applyRemoteRecord(
   mapping: SyncMapping,
   type: SyncEntityType,
@@ -224,6 +253,17 @@ async function applyRemoteRecord(
 
   const pending = await queuedFor(type, id, mapping.local_family_id);
   const existingConflict = await unresolvedConflict(type, id, mapping.local_family_id);
+  if ((pending.length || existingConflict) && await lockedByAnotherScorer(type, localPayload, mapping.user_id)) {
+    await db.transaction('rw', [store, db.syncMetadata, db.syncQueue, db.syncConflicts], async () => {
+      await store.put(localPayload);
+      await writeRecordBaseline(type, id, version);
+      await db.syncQueue.bulkDelete(pending.map(operation => operation.id));
+      if (existingConflict) {
+        await db.syncConflicts.update(existingConflict.id, { status: 'resolved', resolved_at: new Date().toISOString() });
+      }
+    });
+    return 'applied';
+  }
   if (existingConflict) {
     await db.syncConflicts.update(existingConflict.id, {
       remote_payload: localPayload,
@@ -428,8 +468,48 @@ async function hasBlockedDependency(type: SyncEntityType, payload: SportsRecord,
   return false;
 }
 
-async function uploadPending(repository: SyncRepository, mapping: SyncMapping): Promise<number> {
+/** Records that exist only on this device under a record that never reached the server: the record and its children. */
+async function localTree(type: SyncEntityType, id: string): Promise<[SyncEntityType, string][]> {
+  if (type === 'sets') {
+    const games = await db.games.where('set_id').equals(id).toArray();
+    const nested = await Promise.all(games.map(game => localTree('games', game.id)));
+    return [['sets', id], ...nested.flat()];
+  }
+  if (type === 'games') {
+    const points = await db.points.where('game_id').equals(id).toArray();
+    return [['games', id], ...points.map((point): [SyncEntityType, string] => ['points', point.id])];
+  }
+  return [[type, id]];
+}
+
+/** A change refused because its match In corso is scored by another account: the local change is discarded. The server
+ *  version is restored, or, for a record the server does not have, the record and its children are removed. */
+async function discardRejectedRecord(
+  mapping: SyncMapping,
+  type: SyncEntityType,
+  id: string,
+  result: Extract<ApplyRecordResult, { status: 'rejected' }>,
+): Promise<void> {
+  await db.transaction('rw', [...allSportsStores(), db.syncQueue, db.syncMetadata], async () => {
+    if (result.record) {
+      const remote = type === 'matches' ? migrateLegacyMatch(result.record) : result.record;
+      await storeFor(type).put(toLocalPayload(remote, mapping));
+      await writeRecordBaseline(type, id, result.remote_version);
+      const operations = await queuedFor(type, id, mapping.local_family_id);
+      await db.syncQueue.bulkDelete(operations.map(operation => operation.id));
+      return;
+    }
+    for (const [entityType, entityId] of await localTree(type, id)) {
+      await storeFor(entityType).delete(entityId);
+      const operations = await queuedFor(entityType, entityId, mapping.local_family_id);
+      await db.syncQueue.bulkDelete(operations.map(operation => operation.id));
+    }
+  });
+}
+
+async function uploadPending(repository: SyncRepository, mapping: SyncMapping): Promise<{ uploaded: number; rejected: number }> {
   let uploaded = 0;
+  let rejected = 0;
   for (const type of syncEntityOrder) {
     const pending = await db.syncQueue.where('family_id').equals(mapping.local_family_id)
       .filter(operation => operation.entity_type === type).toArray();
@@ -466,6 +546,11 @@ async function uploadPending(repository: SyncRepository, mapping: SyncMapping): 
         baseVersion: baseline?.remote_version ?? 0,
         payload: localRecord as unknown as Record<string, unknown>,
       });
+      if (result.status === 'rejected') {
+        await discardRejectedRecord(mapping, type, id, result);
+        rejected++;
+        continue;
+      }
       if (result.status === 'conflict') {
         const conflict = makeConflict(
           mapping,
@@ -496,7 +581,7 @@ async function uploadPending(repository: SyncRepository, mapping: SyncMapping): 
       uploaded++;
     }
   }
-  return uploaded;
+  return { uploaded, rejected };
 }
 
 async function runSyncOnce(
@@ -519,7 +604,7 @@ async function runSyncOnce(
   downloaded += incremental.downloaded;
   conflicts.push(...incremental.conflicts);
 
-  const uploaded = await uploadPending(repository, mapping);
+  const { uploaded, rejected } = await uploadPending(repository, mapping);
   const afterUpload = await downloadChanges(repository, mapping);
   downloaded += afterUpload.downloaded;
   conflicts.push(...afterUpload.conflicts);
@@ -535,7 +620,7 @@ async function runSyncOnce(
   mapping.last_upload_completed_at = new Date().toISOString();
   mapping.updated_at = new Date().toISOString();
   await saveSyncMapping(mapping);
-  return { status: mapping.status, uploaded, downloaded, conflicts: openConflicts, pending };
+  return { status: mapping.status, uploaded, downloaded, conflicts: openConflicts, pending, rejected };
 }
 
 export async function runSync(

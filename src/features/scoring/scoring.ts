@@ -328,6 +328,23 @@ export function deriveSetScore(points: ScoredPoint[], setNumber: number, match: 
   return countGames(points, setNumber, match);
 }
 
+/** Change of ends before a game: before every even game of a set (after the odd ones; a tie-break is never an even
+ *  game), and before the first game of a set when the previous set ended with an odd number of games (a tie-break
+ *  counts as one game). The same rule shows the "Cambio campo" popup and the change rows of the match progress. */
+export function courtChangeBeforeGame(points: ScoredPoint[], match: Match, setNumber: number, gameNumber: number): boolean {
+  if (gameNumber === 1) {
+    if (setNumber === 1) return false;
+    const previous = deriveSetScore(points, setNumber - 1, match);
+    return (previous.player + previous.opponent) % 2 === 1;
+  }
+  return gameNumber % 2 === 0 && tiebreakTarget(points, match, setNumber, gameNumber) === null;
+}
+
+/** Change of ends inside a tie-break: every 6 points played. */
+export function tiebreakCourtChange(target: number | null, pointsPlayed: number): boolean {
+  return target !== null && pointsPlayed > 0 && pointsPlayed % 6 === 0;
+}
+
 /** Latest active point of the match (by set, game and point number). */
 export function latestMatchPoint(points: readonly ScoredPoint[]): ScoredPoint | null {
   let latest: ScoredPoint | null = null;

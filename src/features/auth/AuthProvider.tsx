@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AuthContext, type AuthContextValue } from './AuthContext';
 import { supabase } from '../../services/supabase/client';
 import { logTechnicalDiagnostic } from '../../services/uiMessages';
+import { setSignedInUserId } from '../matches/matchScorer';
 
 export default function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthContextValue['user']>(null);
@@ -30,6 +31,9 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // The local match mutations stamp the signed-in account as the scorer (matches.started_by).
+  setSignedInUserId(user?.id ?? null);
 
   return <AuthContext.Provider value={{ user, loading }}>{children}</AuthContext.Provider>;
 }

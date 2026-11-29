@@ -169,6 +169,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       const result = await runSync(repository, provisioned.mapping, provisioned.family.sync_revision);
       if (result.conflicts.length) {
         setActionError(`${result.conflicts.length} conflitto/i richiedono una risoluzione esplicita.`);
+      } else if (result.rejected) {
+        setActionError('Alcune modifiche non sono state inviate: la partita in corso la sta aggiornando un altro utente.');
       }
       return result;
     } catch (cause) {
@@ -320,6 +322,25 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       return () => window.clearTimeout(timer);
     }
   }, [busy]);
+
+  // Realtime: every write on the server bumps families.sync_revision, so an update of the family row means there is
+  // something to pull (e.g. the points of a match followed read-only). Debounced, and skipped while a sync runs.
+  const realtimeFamilyId = mapping?.enabled && mapping.user_id === user?.id ? mapping.remote_family_id : null;
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !realtimeFamilyId) return;
+    let timer: number | undefined;
+    const channel = client.channel(`family-sync:${realtimeFamilyId}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'families', filter: `id=eq.${realtimeFamilyId}` }, () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => { if (isOnline()) autoSyncRef.current(); }, 250);
+      })
+      .subscribe();
+    return () => {
+      window.clearTimeout(timer);
+      void client.removeChannel(channel);
+    };
+  }, [realtimeFamilyId]);
 
   useEffect(() => {
     const resume = () => {

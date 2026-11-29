@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import TennisApp from '../TennisApp';
 import { AuthContext } from '../features/auth/AuthContext';
 import { FamilyProvider } from '../features/families/FamilyContext';
+import { SyncProvider } from '../sync/SyncContext';
 import { db, ensureLocalWorkspace } from '../db/database';
 import { createMatch, createTournament, type NewMatchInput } from '../db/sportsMutations';
 
@@ -38,7 +39,7 @@ describe('Home: le tue ultime partite', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <AuthContext.Provider value={{ user: null, loading: false }}>
-          <FamilyProvider><TennisApp /></FamilyProvider>
+          <FamilyProvider><SyncProvider><TennisApp /></SyncProvider></FamilyProvider>
         </AuthContext.Provider>
       </MemoryRouter>,
     );

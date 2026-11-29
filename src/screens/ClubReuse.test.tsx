@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import TennisApp from '../TennisApp';
 import { AuthContext } from '../features/auth/AuthContext';
 import { FamilyProvider } from '../features/families/FamilyContext';
+import { SyncProvider } from '../sync/SyncContext';
 import { db, ensureLocalWorkspace } from '../db/database';
 
 beforeEach(async () => {
@@ -21,7 +22,7 @@ it('offers a club created in Impostazioni (local only) in Nuova partita > Nuovo 
   await db.players.add({ id: 'p1', family_id: family.id, first_name: 'Ale', last_name: 'Rossi', ranking_id: 7, created_at: now, updated_at: now, version: 1, deleted: false });
   const user = userEvent.setup();
   render(<MemoryRouter initialEntries={['/clubs']}><AuthContext.Provider value={{ user: null, loading: false }}>
-    <FamilyProvider><TennisApp /></FamilyProvider></AuthContext.Provider></MemoryRouter>);
+    <FamilyProvider><SyncProvider><TennisApp /></SyncProvider></FamilyProvider></AuthContext.Provider></MemoryRouter>);
   await user.click(await screen.findByRole('button', { name: /Aggiungi club/ }));
   await user.type(screen.getByPlaceholderText('Es. TC Lambrate'), 'TC Prova');
   await user.click(screen.getByRole('button', { name: /Salva club/ }));
@@ -30,7 +31,7 @@ it('offers a club created in Impostazioni (local only) in Nuova partita > Nuovo 
 
   cleanup();
   render(<MemoryRouter initialEntries={['/matches']}><AuthContext.Provider value={{ user: null, loading: false }}>
-    <FamilyProvider><TennisApp /></FamilyProvider></AuthContext.Provider></MemoryRouter>);
+    <FamilyProvider><SyncProvider><TennisApp /></SyncProvider></FamilyProvider></AuthContext.Provider></MemoryRouter>);
   const newMatch = await screen.findByRole('button', { name: 'Nuova partita' });
   // Wait for the players list to load: with no players the button opens Giocatori instead of the wizard.
   await new Promise(resolve => setTimeout(resolve, 300));

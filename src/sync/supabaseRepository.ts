@@ -32,6 +32,10 @@ function validateApplyResult(value: unknown): ApplyRecordResult {
     (result.reason === undefined || result.reason === 'version' || result.reason === 'constraint')) {
     return result as ApplyRecordResult;
   }
+  if (result.status === 'rejected' && result.reason === 'not_scorer' && typeof result.remote_version === 'number' &&
+    (result.record === null || (result.record !== undefined && typeof result.record === 'object'))) {
+    return result as ApplyRecordResult;
+  }
   logTechnicalDiagnostic('sync-response-validation', result);
   throw new Error(normalizeUiError('sync'));
 }

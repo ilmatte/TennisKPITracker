@@ -17,6 +17,7 @@ import { TOURNAMENT_CATEGORIES } from '../features/tournaments/tournaments';
 import { STATUS, isTournamentStatusId } from '../features/statuses/statuses';
 import { withStatusTiming } from '../features/matches/matchTime';
 import { assertMatchStatusChange } from '../features/matches/matchLifecycle';
+import { assertCanScore, scorerAfterChange } from '../features/matches/matchScorer';
 
 const timestamp = () => new Date().toISOString();
 
@@ -190,6 +191,7 @@ export async function updateMatch(
     db.families, db.players, db.opponents, db.fitp_rankings, db.tournaments, db.matches, db.sets, db.games, db.points, db.syncQueue,
   ], async () => {
     const current = await requireActive(id => db.matches.get(id), id, familyId, 'Partita');
+    assertCanScore(current);
     if (opponent) {
       const linked = await resolveMatchOpponent(familyId, opponent, current.opponent_id ?? null);
       const givenRanking = 'id' in opponent ? opponent.ranking_id : undefined;
@@ -236,6 +238,7 @@ export async function updateMatch(
       // Editors that do not show the planned time leave it unchanged.
       match_time: changes.match_time === undefined ? current.match_time ?? null : normalizeMatchTime(changes.match_time),
       started_at: startedAt ?? null,
+      started_by: scorerAfterChange(current, changes.status_id),
       games_to_win_set: gamesToWinSet,
       short_set_tiebreak_at: shortSetTiebreakAt,
       opponent_ranking_snapshot: await requireRankingId(changes.opponent_ranking_snapshot),
@@ -297,6 +300,8 @@ export async function createMatch(familyId: string, input: NewMatchInput, oppone
       first_server: input.first_server ?? null,
       // A match started now starts its clock now; an upcoming one when it is started (startMatch).
       started_at: statusId === STATUS.in_progress ? created_at : null,
+      // A match created In corso is scored by its creator.
+      started_by: scorerAfterChange(null, statusId),
       player_ranking_snapshot: await rankingSnapshot(player),
       opponent_ranking_snapshot: linked ? linked.ranking_id : await requireRankingId(input.opponent_ranking_snapshot),
       ...(linked ? { opponent_id: linked.id } : {}),
@@ -324,6 +329,8 @@ export async function startMatch(familyId: string, id: string, firstServer: Matc
     const now = timestamp();
     const next: Match = {
       ...updated(current, now), first_server: firstServer, status_id: STATUS.in_progress, started_at: now, duration_seconds: null,
+      // "Avvia partita": who starts the match is its scorer.
+      started_by: scorerAfterChange(current, STATUS.in_progress),
     };
     await write(db.matches, 'matches', next, now);
     return next;
@@ -338,6 +345,7 @@ export async function updateSet(
   return db.transaction('rw', [db.matches, db.sets, db.games, db.points, db.syncQueue], async () => {
     const current = await requireActive(id => db.sets.get(id), id, familyId, 'Set');
     const match = await requireActive(id => db.matches.get(id), current.match_id, familyId, 'Partita');
+    assertCanScore(match);
     if (!Number.isInteger(changes.set_number) || changes.set_number < 1 || changes.set_number > match.number_of_sets) {
       throw new Error('Il numero del set deve rientrare nel formato della partita.');
     }
@@ -357,6 +365,7 @@ export async function updateGame(
     const current = await requireActive(id => db.games.get(id), id, familyId, 'Game');
     const set = await requireActive(id => db.sets.get(id), current.set_id, familyId, 'Set');
     const match = await requireActive(id => db.matches.get(id), set.match_id, familyId, 'Partita');
+    assertCanScore(match);
     if (!Number.isInteger(changes.game_number) || changes.game_number < 1) {
       throw new Error('Il numero del game deve essere un intero positivo.');
     }
@@ -381,6 +390,7 @@ export async function updatePoint(
     const game = await requireActive(id => db.games.get(id), current.game_id, familyId, 'Game');
     const set = await requireActive(id => db.sets.get(id), game.set_id, familyId, 'Set');
     const match = await requireActive(id => db.matches.get(id), set.match_id, familyId, 'Partita');
+    assertCanScore(match);
     if (!Number.isInteger(changes.shot_count) || changes.shot_count < 1) {
       throw new Error('Il numero di colpi deve essere un intero positivo.');
     }
@@ -617,6 +627,7 @@ export async function softDeleteTournament(familyId: string, id: string): Promis
 export async function softDeleteMatch(familyId: string, id: string): Promise<void> {
   await db.transaction('rw', [db.matches, db.sets, db.games, db.points, db.syncQueue], async () => {
     const match = await requireActive(id => db.matches.get(id), id, familyId, 'Partita');
+    assertCanScore(match);
     const updated_at = timestamp();
     const sets = await db.sets.where('family_id').equals(familyId)
       .filter(set => set.match_id === id && !set.deleted).toArray();
@@ -638,7 +649,7 @@ export async function softDeleteMatch(familyId: string, id: string): Promise<voi
 export async function softDeleteSet(familyId: string, id: string): Promise<void> {
   await db.transaction('rw', [db.matches, db.sets, db.games, db.points, db.syncQueue], async () => {
     const set = await requireActive(id => db.sets.get(id), id, familyId, 'Set');
-    await requireActive(id => db.matches.get(id), set.match_id, familyId, 'Partita');
+    assertCanScore(await requireActive(id => db.matches.get(id), set.match_id, familyId, 'Partita'));
     const updated_at = timestamp();
     const games = await db.games.where('family_id').equals(familyId)
       .filter(game => game.set_id === id && !game.deleted).toArray();
@@ -658,6 +669,7 @@ export async function softDeleteGame(familyId: string, id: string): Promise<void
     const game = await requireActive(id => db.games.get(id), id, familyId, 'Game');
     const set = await requireActive(id => db.sets.get(id), game.set_id, familyId, 'Set');
     const match = await requireActive(id => db.matches.get(id), set.match_id, familyId, 'Partita');
+    assertCanScore(match);
     const updated_at = timestamp();
     const points = (await db.points.where('game_id').equals(id).toArray())
       .filter(point => point.family_id === familyId && !point.deleted);
@@ -673,6 +685,7 @@ export async function softDeletePoint(familyId: string, id: string): Promise<voi
     const game = await requireActive(id => db.games.get(id), point.game_id, familyId, 'Game');
     const set = await requireActive(id => db.sets.get(id), game.set_id, familyId, 'Set');
     const match = await requireActive(id => db.matches.get(id), set.match_id, familyId, 'Partita');
+    assertCanScore(match);
     const updated_at = timestamp();
     await tombstone(db.points, 'points', point, updated_at);
     await recalculate(match, updated_at);

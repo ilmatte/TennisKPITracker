@@ -191,6 +191,9 @@ export interface Match {
   started_at?: string | null;
   /** Total duration in seconds, frozen when the match is completed (now − started_at); null while it is played. */
   duration_seconds?: number | null;
+  /** Scorer: the only account that updates the match while it is In corso (who started it, the first account that
+   *  scored a point, or who took over the scoring; see features/matches/matchScorer.ts). Null/missing when unknown. */
+  started_by?: UUID | null;
   created_at: string;
   updated_at: string;
   version: number;

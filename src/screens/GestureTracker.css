@@ -121,3 +121,15 @@
 
 @media (prefers-reduced-motion:reduce){.gs-pad{transition:background-color .15s}.gs-toast,.gs-sheet,.gs-overlay-backdrop{animation:none}}
 @media (max-width:360px){.gs-balls span{padding:0 10px}.gs-serve{gap:8px}}
+
+/* Read-only gesture screen (the match is scored by another account) */
+.gs-pad.gs-pad-readonly{height:288px;padding:0 24px;border:2px dashed #B8C4D8;background:#E6ECF5;background-image:none;color:#4A5872;gap:6px;cursor:not-allowed;transform:none;box-shadow:none;text-align:center;touch-action:manipulation}
+.gs-pad-readonly .gs-ro-eye{width:52px;height:52px;margin-bottom:4px;border-radius:26px;background:#0B2A5B;display:flex;align-items:center;justify-content:center}
+.gs-pad-readonly .gs-count-label{font-size:12px;font-weight:800;letter-spacing:.2em;line-height:1;color:#4A5872;opacity:1}
+.gs-pad-readonly .gs-count{font-size:88px;line-height:1;color:#8A96AB}
+.gs-ro-title{margin-top:4px;font-size:16px;font-weight:800;color:#0B2A5B}
+.gs-ro-sub{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;line-height:1.3}
+.gs-panel.readonly .gs-balls,.gs-panel.readonly .gs-edit{border-color:#DCE3EE;background:#F7F9FD;box-shadow:none;cursor:not-allowed}
+.gs-panel.readonly .gs-balls span{color:#6B788F}
+.gs-panel.readonly .gs-balls span.on{background:#DCE3EE;color:#4A5872}
+.gs-panel.readonly .gs-serve-label{color:#6B788F}

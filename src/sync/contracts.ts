@@ -23,6 +23,14 @@ export type ApplyRecordResult =
       reason?: 'version' | 'constraint';
       remote_version: number;
       record: Record<string, unknown> | null;
+    }
+  | {
+      /** The record belongs to a match In corso scored by another account (matches.started_by): nothing was written;
+       *  `record` is the server version (null when the record does not exist there). */
+      status: 'rejected';
+      reason: 'not_scorer';
+      remote_version: number;
+      record: Record<string, unknown> | null;
     };
 
 export interface SyncRepository {

@@ -82,8 +82,8 @@ describe('Partita in corso · Gestuale', () => {
     renderAt(`/match/${match.id}`);
     expect(await screen.findByRole('button', { name: /^Colpi: / })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Aggiungi un colpo' })).toBeNull();
-    // The set/game navigation and the point history stay below, as in the classic screen.
-    expect(screen.getByLabelText('Seleziona set')).toBeTruthy();
+    // The match progress stays below, as in the classic screen.
+    expect(screen.getByRole('heading', { name: 'Andamento partita' })).toBeTruthy();
   });
 
   it('a tap adds one shot; a drag never counts as a shot, and a short drag records nothing', async () => {

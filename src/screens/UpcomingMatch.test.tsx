@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import TennisApp from '../TennisApp';
 import { AuthContext } from '../features/auth/AuthContext';
 import { FamilyProvider } from '../features/families/FamilyContext';
+import { SyncProvider } from '../sync/SyncContext';
 import { db, ensureLocalWorkspace } from '../db/database';
 import { createMatch, createTournament, type NewMatchInput } from '../db/sportsMutations';
 import type { Match } from '../types';
@@ -44,7 +45,7 @@ function renderAt(pathname: string) {
   render(
     <MemoryRouter initialEntries={[pathname]}>
       <AuthContext.Provider value={{ user: null, loading: false }}>
-        <FamilyProvider><TennisApp /></FamilyProvider>
+        <FamilyProvider><SyncProvider><TennisApp /></SyncProvider></FamilyProvider>
       </AuthContext.Provider>
     </MemoryRouter>,
   );

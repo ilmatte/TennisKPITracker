@@ -1,4 +1,4 @@
-.cg-page{position:relative;isolation:isolate;display:flex;flex-direction:column;width:100%;max-width:560px;min-height:100svh;margin:0 auto;overflow:hidden;background:#F4F7FC;color:#0B2A5B;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+.cg-page{position:relative;isolation:isolate;display:flex;flex-direction:column;width:100%;max-width:560px;height:100svh;margin:0 auto;overflow:hidden;background:#F4F7FC;color:#0B2A5B;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
 .cg-page button{font-family:inherit;cursor:pointer}
 .cg-page button:disabled{cursor:default}
 
@@ -66,20 +66,6 @@
 .cg-note{margin:4px 0 0;color:#5C6B85;font-size:13px;font-weight:600;text-align:center}
 .cg-page button:focus-visible{outline:3px solid #C8F03A;outline-offset:2px}
 
-/* Set / game navigation and point history (below the main controls) */
-.cg-details{display:flex;flex-direction:column;gap:12px;margin-top:18px}
-.cg-chip-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.cg-chip{min-width:0;min-height:44px;padding:5px 12px;border:1px solid #D9E1ED;border-radius:14px;background:#fff;color:#0B2A5B;font-size:12px;font-weight:800}
-.cg-chip span{display:block;color:#5C6B85;font-size:10px;font-weight:600}
-.cg-chip.current span{color:#1FA64A}
-.cg-chip.active{border-color:#17488F;box-shadow:inset 0 0 0 1px #17488F;color:#17488F}
-.cg-history{padding:8px 14px;border-radius:18px;background:#fff;border:1px solid #E3E8F2}
-.cg-history h3{margin:6px 0;font-size:14px;font-weight:800}
-.cg-history-row{display:grid;grid-template-columns:28px 1fr 64px auto;align-items:center;gap:6px;min-height:44px;border-top:1px solid #E3E8F2;font-size:12px}
-.cg-history-row strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cg-history-actions{display:flex;gap:4px}
-.cg-history-actions button{padding:6px;border:0;background:none;color:#17488F;font-size:11px;font-weight:700}
-.cg-history-actions button+button{color:#D3343A}
 
 .cg-footer{position:absolute;z-index:0;left:0;bottom:0;display:block;width:100%;height:auto;pointer-events:none}
 
@@ -162,3 +148,38 @@
 /* Finished match: shot counter and first/second ball selector are disabled */
 .cg-shots-count:disabled,.cg-shots-add:disabled,.cg-serve-balls button:disabled{opacity:.5;cursor:default}
 .cg-shots-add:disabled:active .cg-shots-plus{transform:none}
+
+/* Scrolling content under the fixed header (score, clock, sets) */
+.cg-scroll-wrap{position:relative;flex:1;min-height:0}
+.cg-scroll{position:absolute;inset:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.cg-scroll-inner{position:relative;min-height:100%;display:flex;flex-direction:column}
+
+/* Read-only screen: the match is scored by another account */
+.cg-viewer-eye{box-sizing:border-box;border:1px solid rgba(200,240,58,.5);background:rgba(200,240,58,.12)}
+.cg-viewer-card{min-height:76px;box-sizing:border-box;border-radius:22px;background:#fff;box-shadow:0 8px 22px rgba(11,42,91,.14);padding:12px 14px;display:flex;align-items:center;gap:12px}
+.cg-viewer-icon{flex:none;width:48px;height:48px;border-radius:24px;background:#0B2A5B;display:flex;align-items:center;justify-content:center}
+.cg-viewer-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.cg-viewer-text strong{font-size:16px;font-weight:800;line-height:1.15}
+.cg-viewer-text span{font-size:12.5px;font-weight:600;line-height:1.3;color:#5C6B85}
+.cg-viewer-text b{color:#0B2A5B}
+.cg-take-over{height:44px;box-sizing:border-box;border-radius:22px;border:1.5px solid #17488F;background:#fff;color:#17488F;font-size:14px;font-weight:800}
+.cg-take-over:disabled{opacity:.5}
+.cg-readonly .gs-panel{margin-top:0}
+.cg-readonly-toast{position:absolute;z-index:6;left:20px;right:20px;top:12px;min-height:52px;box-sizing:border-box;padding:10px 14px;border-radius:18px;background:#0B2A5B;color:#fff;box-shadow:0 12px 28px rgba(2,32,61,.35);display:flex;align-items:center;gap:12px;font-size:13.5px;font-weight:700;line-height:1.3;animation:cg-toastin .18s ease-out}
+.cg-readonly-toast-icon{flex:none;width:32px;height:32px;border-radius:16px;background:rgba(200,240,58,.16);display:flex;align-items:center;justify-content:center}
+@keyframes cg-toastin{0%{opacity:0;transform:translateY(-8px)}100%{opacity:1;transform:translateY(0)}}
+.cg-ro-controls{display:flex;flex-direction:column;gap:10px}
+.cg-ro-controls button{cursor:not-allowed}
+.cg-shots.cg-ro-shots{background:#F7F9FD;border:1.5px dashed #CFDCF2;box-shadow:none}
+.cg-ro-shots .cg-shots-count{background:#DCE3EE;color:#5C6B85}
+.cg-ro-shots .cg-shots-count span{color:#5C6B85;opacity:1}
+.cg-ro-add{flex:1;min-width:0;height:64px;box-sizing:border-box;padding:0 16px;border:1.5px solid #DCE3EE;border-radius:32px;background:#EEF2F8;color:#6B788F;display:flex;align-items:center;gap:10px}
+.cg-ro-add-label{min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+.cg-ro-add-label strong{font-size:14.5px;font-weight:800;line-height:1.1}
+.cg-ro-add-label small{max-width:100%;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;line-height:1.2}
+.cg-ro-controls .cg-serve-balls span{color:#6B788F}
+.cg-ro-controls .cg-serve-balls button{border-color:#DCE3EE;background:#F7F9FD;color:#6B788F}
+.cg-ro-controls .cg-serve-balls button.selected{border-color:#9AA6BA;background:#DCE3EE;color:#4A5872}
+.cg-ro-controls .cg-action{height:88px;border:1.5px solid #DCE3EE;background:#EEF2F8;color:#6B788F}
+.cg-ro-controls .cg-action img{filter:grayscale(1);opacity:.4}
+@media (prefers-reduced-motion:reduce){.cg-readonly-toast{animation:none}}

@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import TennisApp from '../TennisApp';
 import { AuthContext } from '../features/auth/AuthContext';
 import { FamilyProvider } from '../features/families/FamilyContext';
+import { SyncProvider } from '../sync/SyncContext';
 import { useFamily } from '../features/families/FamilyContextDefinition';
 import { db, ensureLocalWorkspace } from './database';
 import type { Family, Game, Match, Player, Point, TennisSet } from '../types';
@@ -45,7 +46,7 @@ function renderOfflineApp() {
   return render(
     <MemoryRouter>
       <AuthContext.Provider value={{ user: null, loading: false }}>
-        <FamilyProvider><TennisApp /><WorkspaceProbe /></FamilyProvider>
+        <FamilyProvider><SyncProvider><TennisApp /></SyncProvider><WorkspaceProbe /></FamilyProvider>
       </AuthContext.Provider>
     </MemoryRouter>,
   );
