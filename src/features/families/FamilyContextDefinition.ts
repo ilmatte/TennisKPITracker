@@ -1,12 +1,13 @@
 import { createContext, useContext } from 'react';
 import type { Family } from '../../types';
+import type { InvitationRef } from './familySharingApi';
 
 export interface FamilyContextValue {
   activeFamily: Family | null;
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
-  acceptInvitation: (token: string) => Promise<string>;
+  acceptInvitation: (invitation: InvitationRef) => Promise<string>;
   setError: (message: string | null) => void;
 }
 

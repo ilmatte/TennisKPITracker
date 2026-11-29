@@ -19,6 +19,34 @@ export interface CreatedInvitation {
 
 export type ShareOutcome = 'shared' | 'copied' | 'cancelled' | 'unavailable';
 
+/** An invitation addressed to the signed-in account. */
+export interface MyInvitation {
+  id: UUID;
+  family_id: UUID;
+  family_name: string;
+  invited_by_email: string | null;
+  expires_at: string;
+}
+
+/** How an invitation is accepted: the token of the link, or the id of an invitation addressed to the account. */
+export type InvitationRef = { token: string } | { invitationId: UUID };
+
+export async function listMyInvitations(client: SupabaseClient): Promise<MyInvitation[]> {
+  const { data, error } = await client.rpc('list_my_family_invitations');
+  if (error) throw error;
+  return (data ?? []) as MyInvitation[];
+}
+
+/** Accepts the invitation and returns the id of the family joined. */
+export async function acceptInvitationRef(client: SupabaseClient, invitation: InvitationRef): Promise<UUID> {
+  const { data, error } = 'token' in invitation
+    ? await client.rpc('accept_family_invitation', { _token: invitation.token.trim() })
+    : await client.rpc('accept_family_invitation_by_id', { _invitation_id: invitation.invitationId });
+  if (error) throw error;
+  if (typeof data !== 'string') throw new Error('La RPC di accettazione invito ha restituito una famiglia non valida.');
+  return data;
+}
+
 /** Link opened by the invited person: the token travels in the hash, so it never reaches a server log. */
 export function buildInvitationLink(token: string, origin = window.location.origin, basePath = import.meta.env.BASE_URL): string {
   const url = new URL(basePath || '/', origin);

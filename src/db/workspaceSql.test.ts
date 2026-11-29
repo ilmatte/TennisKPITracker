@@ -38,6 +38,26 @@ describe('workspace ownership SQL guarantees', () => {
     expect(body).not.toMatch(/delete\s+from public\.families/i);
   });
 
+  it('lets an invited account find and accept invitations by its confirmed email, never while owning a family', () => {
+    const list = functionBody(schema, 'list_my_family_invitations');
+    expect(list).toMatch(/email_confirmed_at is not null/i);
+    expect(list).toMatch(/fi\.invited_email = current_email and fi\.accepted_at is null and fi\.expires_at > now\(\)/i);
+    expect(list).not.toMatch(/token_hash/i);
+
+    const byId = functionBody(schema, 'accept_family_invitation_by_id');
+    expect(byId).toMatch(/pg_advisory_xact_lock/i);
+    expect(byId).toMatch(/invitation\.invited_email <> current_email/i);
+    expect(byId).toMatch(/values\s*\(invitation\.family_id,\s*auth\.uid\(\),\s*current_email,\s*'member'\)/i);
+    expect(byId).not.toMatch(/delete\s+from public\.families/i);
+
+    for (const name of ['accept_family_invitation', 'accept_family_invitation_by_id']) {
+      expect(functionBody(schema, name)).toMatch(/This account already owns a family/);
+    }
+    expect(functionBody(schema, 'create_family')).toMatch(/A pending invitation exists for this account/);
+    expect(schema).toMatch(/grant execute on function public\.list_my_family_invitations\(\) to authenticated/i);
+    expect(schema).toMatch(/grant execute on function public\.accept_family_invitation_by_id\(uuid\) to authenticated/i);
+  });
+
   it('uses only version-checked RPC writes and a serialized, paginated change cursor', () => {
     expect(schema).toMatch(/add column if not exists sync_revision bigint/i);
     expect(schema).toMatch(/create table if not exists public\.sync_changes/i);

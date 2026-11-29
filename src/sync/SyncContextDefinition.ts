@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { SyncConflict, SyncMapping } from '../types';
 import type { SyncResult } from './syncEngine';
+import type { InvitationRef } from '../features/families/familySharingApi';
 
 export interface SyncContextValue {
   mapping: SyncMapping | null;
@@ -10,7 +11,7 @@ export interface SyncContextValue {
   conflicts: SyncConflict[];
   activate: () => Promise<SyncResult | null>;
   syncNow: () => Promise<SyncResult | null>;
-  acceptInvitationAndSync: (token: string) => Promise<'needs-attention' | 'synced' | 'pending'>;
+  acceptInvitationAndSync: (invitation: InvitationRef) => Promise<'needs-attention' | 'synced' | 'pending'>;
   resolveConflict: (id: string, choice: 'local' | 'remote') => Promise<void>;
 }
 

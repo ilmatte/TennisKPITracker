@@ -44,7 +44,19 @@ export function normalizeUiError(context: UiMessageContext, error?: unknown): st
     return 'Accesso a Tennis Tracker Cloud non riuscito.';
   }
   if (context === 'invitation') {
+    const message = error && typeof error === 'object' && typeof (error as DiagnosticError).message === 'string'
+      ? (error as { message: string }).message
+      : '';
+    if (/already owns a family/i.test(message)) {
+      return 'Questo account è già proprietario di un’altra famiglia: va eliminata prima di accettare l’invito.';
+    }
+    if (/email does not match/i.test(message)) return 'L’invito è per un altro account Google.';
+    if (/invalid, expired, or already used/i.test(message)) return 'L’invito non è più valido: chiedi un nuovo link.';
+    if (/already a family member/i.test(message)) return 'Fai già parte di questa famiglia.';
     return 'Invito non accettato. Riprova.';
+  }
+  if (error && typeof error === 'object' && /pending invitation exists/i.test(String((error as DiagnosticError).message))) {
+    return 'Hai un invito in sospeso: accettalo prima di attivare la sincronizzazione.';
   }
   if (status === 401 || status === 403) {
     return 'Accesso a Tennis Tracker Cloud non autorizzato.';

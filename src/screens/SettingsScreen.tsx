@@ -11,6 +11,7 @@ import { migrateLegacyMatch } from '../features/matches/legacyMatch';
 import { useAuth } from '../features/auth/AuthContext';
 import { useFamily } from '../features/families/FamilyContextDefinition';
 import FamilyManager from '../features/families/FamilyManager';
+import MyInvitations from '../features/families/MyInvitations';
 import { useSync } from '../sync/SyncContextDefinition';
 import { stamp, queueOperation } from './shared';
 import { BrandBar } from './BrandBar';
@@ -185,6 +186,7 @@ export function Settings() {
   return <div className="stg-page" style={{ '--stg-bg': `url(${settingsBackground})` } as CSSProperties}>
     <BrandBar shadow />
     <h1 className="stg-title">Impostazioni</h1>
+    <MyInvitations />
     <section className="stg-card">
       <button className="stg-row" onClick={() => navigate('/players')}>
         <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4" /><path d="M5.5 20c.6-3.8 3.2-5.8 6.5-5.8s5.9 2 6.5 5.8" /><path d="M3.5 11.5c-.6.9-.8 1.9-.5 3" /><path d="M20.5 11.5c.6.9.8 1.9.5 3" /></svg></span>

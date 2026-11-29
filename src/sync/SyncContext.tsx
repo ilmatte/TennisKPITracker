@@ -18,6 +18,8 @@ import { readSyncMapping, saveSyncMapping, SYNC_STATE_KEY } from './syncState';
 import type { ProvisionedSync, SyncRepository } from './contracts';
 import { SyncContext, type SyncContextValue } from './SyncContextDefinition';
 import { logTechnicalDiagnostic, normalizeUiError } from '../services/uiMessages';
+import { supabase } from '../services/supabase/client';
+import { listMyInvitations, type InvitationRef } from '../features/families/familySharingApi';
 
 const EMPTY_CONFLICTS: SyncConflict[] = [];
 
@@ -195,16 +197,31 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     // Activating with no membership creates an owner family, after which the invitation can no longer be used.
     let pendingInvite = false;
     try { pendingInvite = Boolean(sessionStorage.getItem('tennis-kpi-pending-invite')); } catch { /* No cached invitation. */ }
+    if (!pendingInvite && supabase && user && isOnline()) {
+      try {
+        pendingInvite = (await listMyInvitations(supabase)).length > 0;
+      } catch (cause) {
+        // create_family refuses accounts with a pending invitation anyway.
+        logTechnicalDiagnostic('invitation-lookup', cause);
+      }
+    }
     if (pendingInvite) {
       setActionError('Hai un invito in sospeso: accettalo prima di attivare la sincronizzazione.');
       return null;
     }
     return performSync(true);
-  }, [performSync]);
+  }, [performSync, user]);
   const syncNow = useCallback(() => performSync(false), [performSync]);
 
-  const acceptInvitationAndSync = useCallback(async (token: string): Promise<'needs-attention' | 'synced' | 'pending'> => {
-    const acceptedFamilyId = await acceptInvitation(token);
+  const acceptInvitationAndSync = useCallback(async (invitation: InvitationRef): Promise<'needs-attention' | 'synced' | 'pending'> => {
+    const acceptedFamilyId = await acceptInvitation(invitation);
+    // A mapping left from a family this device used before (e.g. one deleted to accept the invitation) would block
+    // the provisioning: start from a disabled state so the accepted family is mapped instead.
+    const previous = await readSyncMapping();
+    if (activeFamily && user && previous?.remote_family_id && previous.remote_family_id !== acceptedFamilyId) {
+      await saveSyncMapping(makeDisabledState(activeFamily.id, user.id));
+    }
+    setActionError(null);
     await performSync(true);
     const current = await readSyncMapping();
     if (current?.remote_family_id && current.remote_family_id !== acceptedFamilyId) {
@@ -212,7 +229,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
     if (current?.status === 'needs-attention') return 'needs-attention';
     return current?.status === 'synced' ? 'synced' : 'pending';
-  }, [acceptInvitation, performSync]);
+  }, [acceptInvitation, performSync, activeFamily, user]);
 
   const resolveConflictAction = useCallback(async (id: string, choice: 'local' | 'remote') => {
     await resolveSyncConflict(id, choice);

@@ -4,6 +4,7 @@ import type { Family } from '../../types';
 import { supabase } from '../../services/supabase/client';
 import { useAuth } from '../auth/AuthContext';
 import { FamilyContext, type FamilyContextValue } from './FamilyContextDefinition';
+import { acceptInvitationRef, type InvitationRef } from './familySharingApi';
 
 export function FamilyProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -41,15 +42,13 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, []);
 
-  const acceptInvitation = useCallback(async (token: string) => {
+  const acceptInvitation = useCallback(async (invitation: InvitationRef) => {
     if (!user || !supabase || !navigator.onLine) {
       throw new Error('Accedi e connettiti a internet per accettare l’invito.');
     }
-    const { data, error: acceptError } = await supabase.rpc('accept_family_invitation', { _token: token.trim() });
-    if (acceptError) throw acceptError;
-    if (typeof data !== 'string') throw new Error('La RPC di accettazione invito ha restituito una famiglia non valida.');
+    const familyId = await acceptInvitationRef(supabase, invitation);
     await refresh();
-    return data;
+    return familyId;
   }, [refresh, user]);
 
   const value = useMemo<FamilyContextValue>(() => ({

@@ -27,7 +27,7 @@ export default function FamilyManager() {
     setPending(true);
     setMessage(null);
     try {
-      const syncStatus = await acceptInvitationAndSync(inviteToken);
+      const syncStatus = await acceptInvitationAndSync({ token: inviteToken });
       setInviteToken('');
       try { sessionStorage.removeItem('tennis-kpi-pending-invite'); } catch { /* Nothing else is required. */ }
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
