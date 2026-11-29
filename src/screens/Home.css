@@ -4,3 +4,5 @@
 .home-page .recent-match>*{flex:none}
 .home-page .recent-match .recent-info{flex:1;min-width:0}
 .home-page .recent-match .match-result{min-width:58px;padding:0 8px}
+/* Upcoming match: same colors as the "In programma" badge of Partite; the label is longer, so it may wrap less. */
+.home-page .recent-match .match-result.upcoming{background:#DCE6F7;color:#17488F;white-space:nowrap}

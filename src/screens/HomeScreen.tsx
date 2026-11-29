@@ -17,6 +17,7 @@ import tennisBallIcon from '../assets/icone/trasparente/512/pallina3d.png';
 import { NewMatch } from './NewMatchWizard';
 import { playerShortName } from '../features/players/playerNames';
 import { STATUS, statusLabel } from '../features/statuses/statuses';
+import { scheduleLabel } from '../features/matches/scheduledMatch';
 import type { Match, Player, ScoredPoint } from '../types';
 export function HomeRoute() {
   const location = useLocation();
@@ -85,9 +86,12 @@ export function DashboardHome() {
 
   const recentDetails = useLiveQuery(async () => {
     if (!activeFamily) return [] as { match: Match; points: ScoredPoint[]; player: Player | undefined }[];
+    // In corso first, then In programma (the next one first), then the last completed ones.
     const inProgressMatches = matches.filter(match => match.status_id === STATUS.in_progress);
+    const upcomingMatches = matches.filter(match => match.status_id === STATUS.upcoming)
+      .sort((a, b) => a.match_date.localeCompare(b.match_date) || (a.match_time ?? '').localeCompare(b.match_time ?? ''));
     const completedMatches = matches.filter(match => match.status_id === STATUS.completed);
-    const recentMatches = [...inProgressMatches, ...completedMatches].slice(0, 2);
+    const recentMatches = [...inProgressMatches, ...upcomingMatches, ...completedMatches].slice(0, 3);
     return Promise.all(recentMatches.map(async match => ({
       match,
       points: await getMatchPoints(activeFamily.id, match.id),
@@ -135,14 +139,17 @@ export function DashboardHome() {
             if (score.opponent > score.player) opponentSets += 1;
           }
           const inProgress = match.status_id === STATUS.in_progress;
-          const won = !inProgress && playerSets > opponentSets;
+          const upcoming = match.status_id === STATUS.upcoming;
+          const won = !inProgress && !upcoming && playerSets > opponentSets;
           const setLabels = [1, 2, 3].map(setNumber => deriveSetScore(points, setNumber, match)).filter(score => score.player || score.opponent);
           const scoreText = setLabels.map(score => `${score.player}-${score.opponent}`).join(' ');
           return <button className="recent-match" key={match.id} onClick={() => navigate(`/match/${match.id}`)}>
             <img className="recent-match-ball" src={tennisBallIcon} alt="" />
-            <span className="recent-info"><strong>{playerShortName(player)} vs {match.opponent}</strong><small>{new Date(match.match_date).toLocaleDateString('it-IT')}</small></span>
+            <span className="recent-info"><strong>{playerShortName(player)} vs {match.opponent}</strong><small>{upcoming ? scheduleLabel(match) : new Date(match.match_date).toLocaleDateString('it-IT')}</small></span>
             <strong className="recent-score">{scoreText || '—'}</strong>
-            <span className={`match-result ${inProgress ? 'in-progress' : won ? 'win' : 'loss'}`}>{inProgress ? statusLabel(STATUS.in_progress, 'match') : won ? 'Vinta' : 'Persa'}</span>
+            <span className={`match-result ${upcoming ? 'upcoming' : inProgress ? 'in-progress' : won ? 'win' : 'loss'}`}>
+              {upcoming ? statusLabel(STATUS.upcoming, 'match') : inProgress ? statusLabel(STATUS.in_progress, 'match') : won ? 'Vinta' : 'Persa'}
+            </span>
             <svg className="recent-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
           </button>;
         })}
