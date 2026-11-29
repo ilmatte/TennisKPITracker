@@ -3,7 +3,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useSync } from '../../sync/SyncContextDefinition';
 import { supabase } from '../../services/supabase/client';
 import { logTechnicalDiagnostic, normalizeUiError } from '../../services/uiMessages';
-import { listMyInvitations, type MyInvitation } from './familySharingApi';
+import { listMyInvitations, sharingErrorMessage, type MyInvitation } from './familySharingApi';
 import './FamilyManager.css';
 
 /**
@@ -26,7 +26,9 @@ export default function MyInvitations() {
     try {
       setInvitations(await listMyInvitations(supabase));
     } catch (cause) {
+      // Shown rather than hidden: a silent failure looks exactly like "no invitations".
       logTechnicalDiagnostic('invitation-lookup', cause);
+      setError(`Impossibile verificare gli inviti. ${sharingErrorMessage(cause)}`);
     }
   }, [user]);
 

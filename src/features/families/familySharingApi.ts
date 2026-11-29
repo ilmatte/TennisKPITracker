@@ -134,7 +134,7 @@ export function sharingErrorMessage(cause: unknown): string {
   if (/Only the family owner/i.test(message)) return 'Solo il proprietario della famiglia può gestire inviti e membri.';
   if (/Invitation not found/i.test(message)) return 'L’invito non esiste più: potrebbe essere già stato accettato o annullato.';
   if (/Family member not found/i.test(message)) return 'Il membro non fa più parte della famiglia.';
-  if (/list_family_invitations|revoke_family_invitation|Could not find the function/i.test(message)) {
+  if (/list_family_invitations|list_my_family_invitations|revoke_family_invitation|Could not find the function/i.test(message)) {
     return 'Il database non è aggiornato: esegui la migration degli inviti su Supabase.';
   }
   return 'Operazione non riuscita. Riprova.';
