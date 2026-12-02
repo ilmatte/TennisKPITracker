@@ -16,9 +16,8 @@ import { playerFullName, playerShortName } from '../features/players/playerNames
 import { tournamentCategoryLabel } from '../features/tournaments/tournaments';
 import { STARTED_MATCH_STATUS_IDS, statusLabel } from '../features/statuses/statuses';
 import type { Match } from '../types';
-import { compareMatchesNewestFirst } from '../features/matches/matchTime';
-import { compareUpcomingMatches, dateBoxParts, matchTimeLabel, shortDayLabel } from '../features/matches/scheduledMatch';
-import { isUpcomingMatch } from '../features/matches/matchLifecycle';
+import { dateBoxParts, matchTimeLabel, shortDayLabel } from '../features/matches/scheduledMatch';
+import { compareMatchesForList, isUpcomingMatch } from '../features/matches/matchLifecycle';
 import { StartMatchSheet } from './StartMatchSheet';
 
 type Filter = 'all' | 'upcoming' | 'won' | 'lost';
@@ -31,7 +30,7 @@ export function Matches() {
   const matches = useLiveQuery(
     async () => activeFamily
       ? (await db.matches.where('family_id').equals(activeFamily.id).toArray())
-          .filter(match => !match.deleted).sort(compareMatchesNewestFirst)
+          .filter(match => !match.deleted).sort(compareMatchesForList)
       : [],
     [activeFamily?.id],
   ) ?? [];
@@ -68,9 +67,9 @@ export function Matches() {
     setNewOpen(true);
   }
 
-  // Two sections: In programma (soonest first) on top, then Giocate (started or concluded, newest first).
+  // Two sections: In programma on top, then Giocate (In corso, then Concluse), each in the compareMatchesForList order.
   const upcoming = filter === 'all' || filter === 'upcoming'
-    ? matches.filter(isUpcomingMatch).sort(compareUpcomingMatches)
+    ? matches.filter(isUpcomingMatch)
     : [];
   const played = filter === 'upcoming' ? []
     : summaries.filter(summary => summary.outcome !== 'upcoming' && (filter === 'all' || summary.outcome === filter));

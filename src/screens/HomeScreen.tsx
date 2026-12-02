@@ -18,6 +18,7 @@ import { NewMatch } from './NewMatchWizard';
 import { playerShortName } from '../features/players/playerNames';
 import { STATUS, statusLabel } from '../features/statuses/statuses';
 import { scheduleLabel } from '../features/matches/scheduledMatch';
+import { compareMatchesForList } from '../features/matches/matchLifecycle';
 import type { Match, Player, ScoredPoint } from '../types';
 export function HomeRoute() {
   const location = useLocation();
@@ -34,7 +35,7 @@ export function DashboardHome() {
   const matches = useLiveQuery(
     async () => activeFamily
       ? (await db.matches.where('family_id').equals(activeFamily.id).toArray())
-          .filter(match => !match.deleted).sort((a, b) => b.match_date.localeCompare(a.match_date))
+          .filter(match => !match.deleted).sort(compareMatchesForList)
       : [],
     [activeFamily?.id],
   ) ?? [];
@@ -86,12 +87,8 @@ export function DashboardHome() {
 
   const recentDetails = useLiveQuery(async () => {
     if (!activeFamily) return [] as { match: Match; points: ScoredPoint[]; player: Player | undefined }[];
-    // In corso first, then In programma (the next one first), then the last completed ones.
-    const inProgressMatches = matches.filter(match => match.status_id === STATUS.in_progress);
-    const upcomingMatches = matches.filter(match => match.status_id === STATUS.upcoming)
-      .sort((a, b) => a.match_date.localeCompare(b.match_date) || (a.match_time ?? '').localeCompare(b.match_time ?? ''));
-    const completedMatches = matches.filter(match => match.status_id === STATUS.completed);
-    const recentMatches = [...inProgressMatches, ...upcomingMatches, ...completedMatches].slice(0, 3);
+    // In programma, In corso, then Concluse; by date and match number, most recent first.
+    const recentMatches = matches.slice(0, 3);
     return Promise.all(recentMatches.map(async match => ({
       match,
       points: await getMatchPoints(activeFamily.id, match.id),

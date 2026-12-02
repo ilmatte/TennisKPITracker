@@ -1,5 +1,5 @@
 import { db } from '../../db/database';
-import { STATUS } from '../statuses/statuses';
+import { compareMatchNumbersDescending } from '../matches/matchLifecycle';
 import type { Club, Match, Tournament, TournamentStatusId } from '../../types';
 
 export type TournamentRow = {
@@ -8,14 +8,11 @@ export type TournamentRow = {
   status_id: TournamentStatusId;
   /** Latest of the start date and the last match date. */
   lastActivity: string;
-  /** The tournament's matches, most recent first. */
+  /** The tournament's matches, highest match number first. */
   matches: Match[];
 };
 
-const STATUS_ORDER: Record<TournamentStatusId, number> = { [STATUS.in_progress]: 0, [STATUS.upcoming]: 1, [STATUS.completed]: 2 };
-
-/** Active tournaments of a family with their club, status and matches: those in progress first, then the
- *  upcoming and the completed ones, each group by most recent activity. */
+/** Active tournaments of a family with their club, status and matches, by start date (most recent first). */
 export async function loadTournamentRows(familyId: string): Promise<TournamentRow[]> {
   const [tournaments, clubs, matches] = await Promise.all([
     db.tournaments.where('family_id').equals(familyId).toArray(),
@@ -30,8 +27,9 @@ export async function loadTournamentRows(familyId: string): Promise<TournamentRo
   }
   return tournaments.filter(tournament => !tournament.deleted).map(tournament => {
     const tournamentMatches = (matchesByTournament.get(tournament.id) ?? [])
-      .sort((a, b) => b.match_date.localeCompare(a.match_date) || b.created_at.localeCompare(a.created_at));
-    const last = tournamentMatches[0]?.match_date ?? null;
+      .sort((a, b) => compareMatchNumbersDescending(a, b)
+        || b.match_date.localeCompare(a.match_date) || b.created_at.localeCompare(a.created_at));
+    const last = tournamentMatches.reduce<string | null>((max, match) => !max || match.match_date > max ? match.match_date : max, null);
     return {
       tournament,
       club: clubById.get(tournament.club_id),
@@ -39,7 +37,7 @@ export async function loadTournamentRows(familyId: string): Promise<TournamentRo
       lastActivity: last && last > tournament.start_date ? last : tournament.start_date,
       matches: tournamentMatches,
     };
-  }).sort((a, b) => STATUS_ORDER[a.status_id] - STATUS_ORDER[b.status_id]
+  }).sort((a, b) => b.tournament.start_date.localeCompare(a.tournament.start_date)
     || b.lastActivity.localeCompare(a.lastActivity)
     || a.tournament.name.localeCompare(b.tournament.name, 'it'));
 }

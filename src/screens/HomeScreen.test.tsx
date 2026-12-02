@@ -19,7 +19,7 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('Home: le tue ultime partite', () => {
-  it('lists the match in progress, then the next upcoming ones, then the completed ones', async () => {
+  it('lists the upcoming matches, then the one in progress, then the completed ones', async () => {
     const family = await ensureLocalWorkspace();
     const now = new Date().toISOString();
     await db.players.add({ id: 'p1', family_id: family.id, first_name: 'Ale', last_name: 'Rossi', ranking_id: 7, created_at: now, updated_at: now, version: 1, deleted: false });
@@ -49,7 +49,7 @@ describe('Home: le tue ultime partite', () => {
     expect(within(gialli).getByText('lun 30 nov · 10:00')).toBeTruthy();
     expect(within(gialli).getByText('—')).toBeTruthy();
     const rows = [...document.querySelectorAll('.recent-match strong:first-child')].map(row => row.textContent);
-    // In corso, then the nearest upcoming match; the list shows three.
-    expect(rows).toEqual(['Rossi vs Neri', 'Rossi vs Gialli', 'Rossi vs Verdi']);
+    // In programma (soonest first), then In corso; the list shows three.
+    expect(rows).toEqual(['Rossi vs Gialli', 'Rossi vs Verdi', 'Rossi vs Neri']);
   });
 });
