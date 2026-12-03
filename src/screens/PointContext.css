@@ -1,0 +1,16 @@
+/* "In attacco" / "In difesa" chips of the point outcome (design/kpi-consistenza/mockup/png/10, 11). */
+.pc-context{display:flex;flex-direction:column;gap:8px;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+.pc-context.sheet{margin-top:16px}
+.pc-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.pc-label{font-size:12px;font-weight:800;letter-spacing:.08em;color:#3E4F6B}
+.pc-note{font-size:12px;font-weight:600;color:#5C6B85}
+.pc-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pc-chip{height:52px;box-sizing:border-box;border-radius:26px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px;font-family:inherit;font-size:15px;font-weight:800;border:1.5px solid #CFDCF2;background:#fff;color:#0B2A5B;cursor:pointer}
+.pc-chip.on{border:2px solid #0B2A5B;background:#0B2A5B;color:#C8F03A}
+.pc-chip:disabled{opacity:.5;cursor:default}
+.pc-chip:focus-visible{outline:3px solid #C8F03A;outline-offset:2px}
+/* Tag on the outcome buttons while a chip is on. */
+.pc-tag{position:absolute;right:10px;top:10px;height:22px;padding:0 8px;border-radius:11px;background:#0B2A5B;color:#C8F03A;font-size:11px;font-weight:800;letter-spacing:.02em;display:flex;align-items:center;pointer-events:none}
+.pc-hint{margin:12px 0 0;font-size:12px;font-weight:600;line-height:1.4;color:#4A5A75}
+.cg-action{position:relative}
+.cg-action .pc-tag{right:6px;top:6px;height:20px;padding:0 6px;font-size:10px}

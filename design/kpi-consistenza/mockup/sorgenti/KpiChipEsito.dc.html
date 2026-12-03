@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Esito del punto con contesto In attacco / In difesa</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid #C8F03A;outline-offset:-3px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F4F7FC; color: #0B2A5B; font-family: 'Plus Jakarta Sans', system-ui, sans-serif">
+
+<div aria-hidden="true" style="position: absolute; inset: 0">
+<div style="height: 240px; background: linear-gradient(180deg, #02203d 0%, #011d38 100%); position: relative">
+<div style="position: absolute; left: 20px; right: 20px; top: 76px; display: flex; gap: 40px">
+<div style="flex: 1; height: 118px; border-radius: 22px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff"><span style="font-size: 15px; font-weight: 700; opacity: 0.9">Tu</span><span style="font-size: 44px; font-weight: 800">30</span></div>
+<div style="flex: 1; height: 118px; border-radius: 22px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff"><span style="font-size: 15px; font-weight: 700; opacity: 0.9">Avversario</span><span style="font-size: 44px; font-weight: 800">30</span></div>
+</div>
+</div>
+<div style="position: absolute; left: 20px; right: 20px; top: 358px; height: 300px; border-radius: 44px; background: linear-gradient(180deg, #17488F 0%, #0B2A5B 100%)"></div>
+</div>
+
+<div style="position: absolute; inset: 0; z-index: 6">
+<div style="position: absolute; inset: 0; background: rgba(2,32,61,0.58)"></div>
+<div role="dialog" aria-label="{{ kicker }}" style="position: absolute; left: 0; right: 0; bottom: 0; border-radius: 28px 28px 0 0; background: #fff; padding: 12px 20px 28px; box-sizing: border-box; color: #0B2A5B; box-shadow: 0 -10px 30px rgba(2,32,61,.25)">
+<div style="width: 44px; height: 5px; border-radius: 3px; background: #D3DCEC; margin: 0 auto 16px"></div>
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="{{ badgeStyle }}">
+<sc-if value="{{ win }}" hint-placeholder-val="{{ false }}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if>
+<sc-if value="{{ lose }}" hint-placeholder-val="{{ true }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#C9353B" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></sc-if>
+</span>
+<div style="flex: 1; min-width: 0">
+<div style="{{ kickerStyle }}">{{ kicker }}</div>
+<div style="font-size: 20px; font-weight: 800; line-height: 1.2; margin-top: 2px">Com’è finito il punto?</div>
+<div style="font-size: 12.5px; font-weight: 600; color: #5C6B85; margin-top: 2px">{{ sub }}</div>
+</div>
+<button aria-label="Salta: salva senza esito" style="width: 52px; height: 52px; border-radius: 26px; border: 0; background: #EEF3FB; padding: 0; display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+
+<div style="margin-top: 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; justify-content: space-between"><span style="font-size: 12px; font-weight: 800; letter-spacing: .08em; color: #3E4F6B">CONTESTO</span><span style="font-size: 12px; font-weight: 600; color: #5C6B85">facoltativo · prima dell’esito</span></div>
+<div role="group" aria-label="Contesto del punto" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<button onClick="{{ pickAtt }}" aria-pressed="{{ att }}" style="{{ attStyle }}">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19L19 5M11 5h8v8"></path></svg>In attacco</button>
+<button onClick="{{ pickDif }}" aria-pressed="{{ dif }}" style="{{ difStyle }}">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"></path></svg>In difesa</button>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px">
+<sc-if value="{{ lose }}" hint-placeholder-val="{{ true }}">
+<button style="position: relative; height: 124px; box-sizing: border-box; border-radius: 22px; border: 1.5px solid #F7BCC1; background: #FFE0E3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; color: #0B2A5B">
+<svg width="50" height="50" viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="19" cy="18" rx="10" ry="13" transform="rotate(-28 19 18)" fill="#FFE3E5" stroke="#0B2A5B" stroke-width="3.2"></ellipse><path d="M12.5 11.5c3 2 7 2 10 0M11 18c4 2 9 2 13 0M12.5 24c3 2 6 2 9 0" fill="none" stroke="#0B2A5B" stroke-width="1.4" stroke-linecap="round" opacity=".55"></path><path d="M24.5 30 31 41" stroke="#0B2A5B" stroke-width="4.6" stroke-linecap="round"></path><path d="M32 25l9 9M41 25l-9 9" stroke="#C9353B" stroke-width="5" stroke-linecap="round"></path></svg>
+<span style="font-size: 16px; font-weight: 800; line-height: 1.15">Errore gratuito</span>
+<sc-if value="{{ tagged }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; right: 10px; top: 10px; height: 22px; padding: 0 8px; border-radius: 11px; background: #0B2A5B; color: #C8F03A; font-size: 11px; font-weight: 800; display: flex; align-items: center">{{ tagShort }}</span></sc-if>
+</button>
+<button style="position: relative; height: 124px; box-sizing: border-box; border-radius: 22px; border: 1.5px solid #F7BCC1; background: #FFE0E3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; color: #0B2A5B">
+<svg width="50" height="50" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" fill="#FFE3E5" stroke="#0B2A5B" stroke-width="3.4"></circle><circle cx="17.5" cy="20" r="2.6" fill="#0B2A5B"></circle><circle cx="30.5" cy="20" r="2.6" fill="#0B2A5B"></circle><path d="M15.5 34c5-6 12-6 17 0" fill="none" stroke="#0B2A5B" stroke-width="3.4" stroke-linecap="round"></path><path d="M36 25c2 2.5 2.5 4.5 0 5.5-2.5-1-2-3 0-5.5z" fill="#6FB3FF"></path></svg>
+<span style="font-size: 16px; font-weight: 800; line-height: 1.15">Perso</span>
+<sc-if value="{{ tagged }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; right: 10px; top: 10px; height: 22px; padding: 0 8px; border-radius: 11px; background: #0B2A5B; color: #C8F03A; font-size: 11px; font-weight: 800; display: flex; align-items: center">{{ tagShort }}</span></sc-if>
+</button>
+</sc-if>
+<sc-if value="{{ win }}" hint-placeholder-val="{{ false }}">
+<button style="position: relative; height: 124px; box-sizing: border-box; border-radius: 22px; border: 1.5px solid #A9DEB9; background: #D3F2DC; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; color: #0B2A5B">
+<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+<span style="font-size: 16px; font-weight: 800; line-height: 1.15">Vinto</span>
+<sc-if value="{{ tagged }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; right: 10px; top: 10px; height: 22px; padding: 0 8px; border-radius: 11px; background: #0B2A5B; color: #C8F03A; font-size: 11px; font-weight: 800; display: flex; align-items: center">{{ tagShort }}</span></sc-if>
+</button>
+<button style="position: relative; height: 124px; box-sizing: border-box; border-radius: 22px; border: 1.5px solid #A9DEB9; background: #D3F2DC; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; color: #0B2A5B">
+<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"></path></svg>
+<span style="font-size: 16px; font-weight: 800; line-height: 1.15">Bel colpo</span>
+<sc-if value="{{ tagged }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; right: 10px; top: 10px; height: 22px; padding: 0 8px; border-radius: 11px; background: #0B2A5B; color: #C8F03A; font-size: 11px; font-weight: 800; display: flex; align-items: center">{{ tagShort }}</span></sc-if>
+</button>
+</sc-if>
+</div>
+<div style="margin-top: 12px; font-size: 12px; font-weight: 600; line-height: 1.4; color: #4A5A75">{{ hint }}</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"esito":{"editor":"enum","options":["perso","vinto"],"default":"perso"},"contesto":{"editor":"enum","options":["","attacco","difesa"],"default":"attacco"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  var self = this;
+  var st = this.state || {};
+  var win = (this.props.esito || 'perso') === 'vinto';
+  var ctx = st.ctx != null ? st.ctx : (this.props.contesto != null ? this.props.contesto : 'attacco');
+  var chip = function (on) { return 'height: 52px; box-sizing: border-box; border-radius: 26px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 800; border: ' + (on ? '2px solid #0B2A5B' : '1.5px solid #CFDCF2') + '; background: ' + (on ? '#0B2A5B' : '#FFFFFF') + '; color: ' + (on ? '#C8F03A' : '#0B2A5B'); };
+  var tagShort = ctx === 'attacco' ? 'ATTACCO' : (ctx === 'difesa' ? 'DIFESA' : '');
+  return {
+    win: win, lose: !win,
+    kicker: win ? 'PUNTO VINTO' : 'PUNTO PERSO',
+    kickerStyle: 'font-size: 12.5px; font-weight: 800; letter-spacing: 0.14em; color: ' + (win ? '#15803D' : '#C9353B'),
+    badgeStyle: 'width: 48px; height: 48px; border-radius: 24px; flex: none; display: flex; align-items: center; justify-content: center; background: ' + (win ? '#D3F2DC' : '#FFE0E3'),
+    sub: ctx ? 'In pausa · scegli l’esito quando vuoi' : 'Facoltativo · si chiude da solo',
+    att: ctx === 'attacco', dif: ctx === 'difesa',
+    attStyle: chip(ctx === 'attacco'), difStyle: chip(ctx === 'difesa'),
+    pickAtt: function () { self.setState({ ctx: ctx === 'attacco' ? '' : 'attacco' }); },
+    pickDif: function () { self.setState({ ctx: ctx === 'difesa' ? '' : 'difesa' }); },
+    tagged: !!ctx, tagShort: tagShort,
+    hint: ctx ? 'Il contesto viene salvato con l’esito che tocchi. Toccando di nuovo il chip lo togli.' : 'Tocca un contesto solo se è chiaro: se non tocchi nulla il punto resta senza contesto.'
+  };
+}
+}
+</script>
+</body>
+</html>

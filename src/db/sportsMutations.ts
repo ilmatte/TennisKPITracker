@@ -376,8 +376,9 @@ export async function updateGame(
   });
 }
 
+/** Editable fields of a point. `context` is optional: when omitted the stored context is kept. */
 export type PointChanges = Pick<Point,
-  'won' | 'serving' | 'second_serve' | 'point_type_id' | 'shot_count'
+  'won' | 'serving' | 'second_serve' | 'point_type_id' | 'shot_count' | 'context'
 >;
 
 export async function updatePoint(

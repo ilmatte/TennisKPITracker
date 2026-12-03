@@ -238,6 +238,8 @@ export interface PointType {
   label: string;
 }
 
+export type PointContext = 'attack' | 'defense';
+
 export interface Point {
   id: UUID;
   family_id: UUID;
@@ -253,6 +255,9 @@ export interface Point {
    *  refer to my player, like `won`: free_error is my player's free error, and so on (see pointTypeWon). */
   point_type_id: number;
   shot_count: number;
+  /** Tactical context of the point ("In attacco" / "In difesa" chip of the outcome), from my player's side. Optional:
+   *  null when not chosen, missing for points recorded before the chips existed (missing data, not zero). */
+  context?: PointContext | null;
   created_at: string;
   updated_at: string;
   version: number;

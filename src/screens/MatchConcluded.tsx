@@ -70,6 +70,16 @@ export function ConcludedPanel({ match, points, canEdit }: { match: Match; point
       </span>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
     </button>
+    <button type="button" className="cg-stats-button" onClick={() => navigate(`/dashboard?${new URLSearchParams({ view: 'match', player: match.player_id, match: match.id })}`)}>
+      <span className="cg-stats-icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#C8F03A" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z" /></svg>
+      </span>
+      <span className="cg-stats-text">
+        <strong>KPI di questa partita</strong>
+        <small>Consistenza e analisi tecnica automatica</small>
+      </span>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+    </button>
     <div className="cg-concluded-info">
       {canEdit && <p>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#17488F" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></svg>

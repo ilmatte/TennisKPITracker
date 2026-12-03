@@ -92,6 +92,8 @@ describe('Partita in corso · sola lettura (classica)', () => {
     }
     expect(screen.getByRole('button', { name: /Aggiungi un colpo/ }).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('button', { name: 'Solo 1ª palla' }).getAttribute('aria-disabled')).toBe('true');
+    // No "In attacco" / "In difesa" chips for who follows the match.
+    expect(screen.queryByRole('group', { name: 'Contesto del punto' })).toBeNull();
 
     await user.click(ace);
     expect((await screen.findByRole('status')).textContent).toBe(NOTICE);

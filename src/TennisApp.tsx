@@ -28,7 +28,7 @@ import { Players } from './screens/PlayersScreen';
 import { Clubs } from './screens/ClubsScreen';
 import { Tracker } from './screens/TrackerScreen';
 import { MatchStats } from './screens/MatchStatsScreen';
-import { Dashboard } from './screens/StatisticsScreen';
+import { KpiConsistency } from './screens/KpiConsistencyScreen';
 import { Settings } from './screens/SettingsScreen';
 import { Sharing } from './screens/SharingScreen';
 import { InviteAcceptance } from './screens/InviteScreen';
@@ -70,11 +70,12 @@ export default function TennisApp() {
   const onSettings = location.pathname === '/settings';
   const onPlayers = location.pathname === '/players';
   const onClubs = location.pathname === '/clubs';
+  const onStatistics = location.pathname === '/dashboard';
   const darkNav = onMatches || onSettings;
 
   // Screens that paint their own background down to the bottom edge, and the colour of the side bands.
-  const fullBleed = tracking || onInvite || onMatches || onSettings || onSharing || onPlayers || onClubs;
-  const shellTheme = tracking || onInvite || onMatches || onSettings ? ' shell-dark' : onHome ? ' shell-light' : onPlayers || onClubs || onSharing ? ' shell-soft' : '';
+  const fullBleed = tracking || onInvite || onMatches || onSettings || onSharing || onPlayers || onClubs || onStatistics;
+  const shellTheme = tracking || onInvite || onMatches || onSettings ? ' shell-dark' : onHome ? ' shell-light' : onPlayers || onClubs || onSharing || onStatistics ? ' shell-soft' : '';
 
   return <div className={`app-shell${fullBleed ? ' full-bleed' : ''}${shellTheme}`}>
     <header className="topbar">
@@ -104,7 +105,7 @@ export default function TennisApp() {
       <Route path="/clubs" element={<Clubs />} />
       <Route path="/match/:id" element={<Tracker />} />
       <Route path="/match/:id/stats" element={<MatchStats />} />
-      <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/dashboard" element={<KpiConsistency />} />
       <Route path="/settings" element={<Settings />} />
       <Route path="/settings/sharing" element={<Sharing />} />
       <Route path="/invite" element={<InviteAcceptance />} />

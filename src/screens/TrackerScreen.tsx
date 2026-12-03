@@ -34,7 +34,9 @@ import { useAuth } from '../features/auth/AuthContext';
 import { useSync } from '../sync/SyncContextDefinition';
 import { assertCanScore, getSignedInUserId, isScoringLocked, scorerAfterChange } from '../features/matches/matchScorer';
 import { takeOverMatchScoring, useLiveRally, useScorerName } from '../features/matches/useMatchScoring';
-import type { Game, Match, Point, ScoredPoint, TennisSet } from '../types';
+import { ContextChips } from './PointContextChips';
+import { contextAllowed, contextTag } from '../features/scoring/pointContext';
+import type { Game, Match, Point, PointContext, ScoredPoint, TennisSet } from '../types';
 export function Tracker() {
   const { id } = useParams();
   const { activeFamily } = useFamily();
@@ -74,6 +76,9 @@ export function Tracker() {
   const [shotDraft, setShotDraft] = useState(0);
   // "Servizio" selector: whether the server also played the second ball. Saved in second_serve, then reset.
   const [secondServe, setSecondServe] = useState(false);
+  // Classic screen: "In attacco" / "In difesa" chip for the rally being played (only with more than 1 shot). Chosen
+  // before the outcome, saved with the next point, then reset.
+  const [pointContext, setPointContext] = useState<PointContext | null>(null);
   // Change-of-ends popup: the key of the last changeover the user dismissed (so each changeover shows once).
   const [dismissedChangeover, setDismissedChangeover] = useState<string | null>(null);
   const swipeStartX = useRef<number | null>(null);
@@ -102,6 +107,7 @@ export function Tracker() {
     // Losing the scoring (another member took over): the rally in progress and any open sheet are dropped.
     setShotCount(0);
     setSecondServe(false);
+    setPointContext(null);
     setShotSheetOpen(false);
     setMatchMenuOpen(false);
     setEditingMatch(false);
@@ -178,18 +184,20 @@ export function Tracker() {
         secondServe: result.secondServe || secondServe,
         shotCount: shotCount > 0 ? shotCount : result.shotCount,
       };
-    });
+    }, pointContext);
   }
 
   /** Gesture screen: saves a point ended by dragging the pad (or with the alternative buttons). */
-  async function saveGesturePoint({ direction, choice, shotCount: shots }: GestureRecord): Promise<boolean> {
+  async function saveGesturePoint({ direction, choice, shotCount: shots, context }: GestureRecord): Promise<boolean> {
     if (matchOver || gameComplete) return false;
-    return persistPoint(server => resolvePointOutcome({ server, shotCount: shots, direction, choice, secondBall: secondServe }));
+    return persistPoint(server => resolvePointOutcome({ server, shotCount: shots, direction, choice, secondBall: secondServe }), context ?? null);
   }
 
   /** Saves a point of the selected game (shared by the classic and the gesture screen, so that both write the same
-   *  data). `resolve` receives who serves the point, read again inside the transaction. */
-  async function persistPoint(resolve: (server: Side) => Pick<PointActionResult, 'won' | 'pointTypeId' | 'secondServe' | 'shotCount'>): Promise<boolean> {
+   *  data). `resolve` receives who serves the point, read again inside the transaction. `context` (In attacco / In
+   *  difesa) is saved only for rallies of more than 1 shot. */
+  async function persistPoint(resolve: (server: Side) => Pick<PointActionResult, 'won' | 'pointTypeId' | 'secondServe' | 'shotCount'>,
+    context: PointContext | null = null): Promise<boolean> {
     const created_at = stamp();
     try {
       await db.transaction('rw', [db.matches, db.sets, db.games, db.points, db.syncQueue], async () => {
@@ -252,6 +260,7 @@ export function Tracker() {
           won: result.won, serving: server === 'player',
           second_serve: result.secondServe, point_type_id: result.pointTypeId,
           shot_count: result.shotCount,
+          context: contextAllowed(result.shotCount) ? context : null,
           created_at, updated_at: created_at, version: 1, deleted: false,
         };
         const updatedPoints: ScoredPoint[] = [...scoredPoints, { ...point, set_number: selectedSetNumber, game_number: gameNumber }];
@@ -305,6 +314,7 @@ export function Tracker() {
     }
     setShotCount(0);
     setSecondServe(false);
+    setPointContext(null);
     setTrackerError(null);
     return true;
   }
@@ -503,6 +513,9 @@ export function Tracker() {
     { action: 'double_fault', label: 'Doppio fallo', icon: doubleFaultIcon },
     { action: 'lost', label: 'Perso', icon: pointLostIcon },
   ];
+  /** Classic screen: tag on the outcome buttons that save the chosen context (not on ace and double fault: 1 shot). */
+  const classicContextTag = (action: PointAction) => pointContext && contextAllowed(shotCount) && action !== 'ace' && action !== 'double_fault'
+    ? <span className="pc-tag">{contextTag(pointContext)}</span> : null;
   const wonActions: { action: PointAction; label: string; icon: string }[] = [
     { action: 'great_shot', label: 'Bel colpo', icon: greatShotIcon },
     { action: 'ace', label: 'Ace', icon: aceIcon },
@@ -625,9 +638,11 @@ export function Tracker() {
           <button className={secondServe ? '' : 'selected'} aria-pressed={!secondServe} disabled={matchOver} onClick={() => setSecondServe(false)}>Solo 1ª palla</button>
           <button className={secondServe ? 'selected' : ''} aria-pressed={secondServe} disabled={matchOver} onClick={() => setSecondServe(true)}>Anche 2ª palla</button>
         </div>
+        {contextAllowed(shotCount) && <ContextChips value={pointContext} onChange={setPointContext} disabled={matchOver || gameComplete} variant="panel" />}
         <div className="cg-actions" role="group" aria-label="Punto perso">
           {lostActions.map(item => <button key={item.action} className="cg-action lost" onClick={() => { if (item.action === 'double_fault') setSecondServe(true); void savePoint(item.action); }} disabled={matchOver || gameComplete || !isActionAvailable(item.action, currentServer, shotCount)}
             title={unavailableReason(item.action, currentServer, shotCount) ?? undefined}>
+            {classicContextTag(item.action)}
             <img src={item.icon} alt="" /><span>{item.label}</span>
           </button>)}
         </div>
@@ -635,6 +650,7 @@ export function Tracker() {
         <div className="cg-actions" role="group" aria-label="Punto vinto">
           {wonActions.map(item => <button key={item.action} className="cg-action won" onClick={() => void savePoint(item.action)} disabled={matchOver || gameComplete || !isActionAvailable(item.action, currentServer, shotCount)}
             title={unavailableReason(item.action, currentServer, shotCount) ?? undefined}>
+            {classicContextTag(item.action)}
             <img src={item.icon} alt="" /><span>{item.label}</span>
           </button>)}
         </div>
@@ -895,6 +911,7 @@ function PointEditor({ point, playerName, opponentName, onClose, onSave }: {
     second_serve: point.second_serve,
     point_type_id: point.point_type_id,
     shot_count: point.shot_count,
+    context: point.context ?? null,
   });
   const field = <K extends keyof PointChanges>(key: K, value: PointChanges[K]) =>
     setDraft(current => ({ ...current, [key]: value }));
@@ -915,9 +932,13 @@ function PointEditor({ point, playerName, opponentName, onClose, onSave }: {
       {POINT_TYPES.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
     </select></label>
     <label className="toggle-row"><span>Seconda di servizio</span><input type="checkbox" checked={draft.second_serve} onChange={event => field('second_serve', event.target.checked)} /></label>
+    {contextAllowed(draft.shot_count) && <label>Contesto<select value={draft.context ?? ''} onChange={event => field('context', (event.target.value || null) as PointContext | null)}>
+      <option value="">Nessuno</option><option value="attack">In attacco</option><option value="defense">In difesa</option>
+    </select></label>}
     <p className="family-feedback">Il punteggio del game, quello del set e i KPI saranno ricalcolati al salvataggio.</p>
     {error && <p className="family-feedback error" role="alert">{error}</p>}
     <button className="primary wide" disabled={!Number.isInteger(draft.shot_count) || draft.shot_count < 1}
-      onClick={() => void onSave(draft).catch(cause => setError(mutationError(cause, 'Impossibile modificare il punto.', 'Modifica non consentita dal vincolo locale.')))}>Salva modifiche</button>
+      onClick={() => void onSave({ ...draft, context: contextAllowed(draft.shot_count) ? draft.context ?? null : null })
+        .catch(cause => setError(mutationError(cause, 'Impossibile modificare il punto.', 'Modifica non consentita dal vincolo locale.')))}>Salva modifiche</button>
   </div></div>;
 }

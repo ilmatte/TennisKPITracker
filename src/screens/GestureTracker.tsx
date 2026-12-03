@@ -7,7 +7,9 @@ import {
 } from '../features/scoring/gestureOutcome';
 import { pointOutcomeLabel } from '../features/scoring/pointTypes';
 import type { Side } from '../features/scoring/scoring';
-import type { Point } from '../types';
+import type { Point, PointContext } from '../types';
+import { ContextChips } from './PointContextChips';
+import { contextAllowed, contextTag } from '../features/scoring/pointContext';
 import freeErrorIcon from '../assets/icone/currentgame/errore-gratuito-chiaro.svg';
 import doubleFaultIcon from '../assets/icone/currentgame/doppio-fallo-chiaro.svg';
 import pointLostIcon from '../assets/icone/currentgame/perso-chiaro.svg';
@@ -29,6 +31,8 @@ export interface GestureRecord {
   /** Omitted for the automatic double fault and for the generic outcome. */
   choice?: OutcomeChoice;
   shotCount: number;
+  /** "In attacco" / "In difesa" chip of the outcome sheet (only with more than 1 shot); null or omitted: none. */
+  context?: PointContext | null;
 }
 
 const shotsLabel = (count: number) => count === 1 ? '1 colpo' : `${count} colpi`;
@@ -179,11 +183,11 @@ function ScoringGesturePanel({
     setOverlay({ direction, server, shotCount });
   }
 
-  async function finishOverlay(choice: OutcomeChoice | undefined, shots: number) {
+  async function finishOverlay(choice: OutcomeChoice | undefined, shots: number, context: PointContext | null) {
     const current = overlay;
     if (!current) return;
     setOverlay(null);
-    await record({ direction: current.direction, choice, shotCount: shots });
+    await record({ direction: current.direction, choice, shotCount: shots, context });
   }
 
   function addShot() {
@@ -323,26 +327,31 @@ function ScoringGesturePanel({
 }
 
 /** "Com'è finito il punto?" sheet: two outcomes for the shots counted, a countdown that records the generic outcome
- *  (none when countdownMs is null: the sheet waits for a choice or «Salta»), and a shot correction that pauses the
- *  countdown and recomputes the options. */
+ *  (none when countdownMs is null: the sheet waits for a choice or «Salta»), a shot correction that pauses the
+ *  countdown and recomputes the options and, with more than 1 shot, the optional "In attacco" / "In difesa" chips: they
+ *  are chosen before the outcome (which saves the point at once) and pause the countdown too. */
 function OutcomeSheet({ direction, server, shotCount, secondBall, countdownMs, onFinish }: OverlayState & {
   secondBall: boolean;
   countdownMs: number | null;
-  onFinish: (choice: OutcomeChoice | undefined, shots: number) => void;
+  onFinish: (choice: OutcomeChoice | undefined, shots: number, context: PointContext | null) => void;
 }) {
   const [shots, setShots] = useState(shotCount);
   const [paused, setPaused] = useState(false);
+  const [context, setContext] = useState<PointContext | null>(null);
   const finished = useRef(false);
   const shotsRef = useRef(shots);
+  const contextRef = useRef<PointContext | null>(null);
   const finishRef = useRef(onFinish);
-  useEffect(() => { shotsRef.current = shots; finishRef.current = onFinish; });
+  // The context applies only to rallies of more than 1 shot: lowering the shots to 1 drops it.
+  const activeContext = contextAllowed(shots) ? context : null;
+  useEffect(() => { shotsRef.current = shots; contextRef.current = activeContext; finishRef.current = onFinish; });
   const firstOptionRef = useRef<HTMLButtonElement>(null);
   const win = direction === 'win';
 
   function finish(choice: OutcomeChoice | undefined) {
     if (finished.current) return;
     finished.current = true;
-    finishRef.current(choice, shotsRef.current);
+    finishRef.current(choice, shotsRef.current, contextRef.current);
   }
   useEffect(() => { firstOptionRef.current?.focus(); }, []);
   useEffect(() => {
@@ -354,6 +363,10 @@ function OutcomeSheet({ direction, server, shotCount, secondBall, countdownMs, o
   function adjust(delta: number) {
     setPaused(true);
     setShots(current => Math.max(0, Math.min(MAX_SHOTS, current + delta)));
+  }
+  function pickContext(next: PointContext | null) {
+    setPaused(true);
+    setContext(next);
   }
 
   const options = outcomeOptions(server, shots, direction);
@@ -371,7 +384,9 @@ function OutcomeSheet({ direction, server, shotCount, secondBall, countdownMs, o
         <div className="gs-sheet-titles">
           <div className="gs-sheet-kicker">{win ? 'PUNTO VINTO' : 'PUNTO PERSO'}</div>
           <h2 id="gs-sheet-title">Com’è finito il punto?</h2>
-          <p id="gs-sheet-sub">{paused ? 'In pausa · scegli quando vuoi' : countdownMs === null ? 'Facoltativo · scegli quando vuoi' : 'Facoltativo · si chiude da solo'}</p>
+          <p id="gs-sheet-sub">{paused
+            ? activeContext ? 'In pausa · scegli l’esito quando vuoi' : 'In pausa · scegli quando vuoi'
+            : countdownMs === null ? 'Facoltativo · scegli quando vuoi' : 'Facoltativo · si chiude da solo'}</p>
         </div>
         <button className="gs-sheet-skip" onClick={() => finish(undefined)} aria-label={skipLabel}>
           {countdownMs !== null && <svg className={`gs-ring${paused ? ' paused' : ''}`} width="44" height="44" viewBox="0 0 40 40" aria-hidden="true">
@@ -382,13 +397,19 @@ function OutcomeSheet({ direction, server, shotCount, secondBall, countdownMs, o
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
+      {contextAllowed(shots) && <ContextChips value={activeContext} onChange={pickContext} variant="sheet" />}
       <div className="gs-options">
-        {options.map((choice, index) => <button key={choice} ref={index === 0 ? firstOptionRef : undefined} className="gs-option" onClick={() => finish(choice)}>
+        {options.map((choice, index) => <button key={choice} ref={index === 0 ? firstOptionRef : undefined} className="gs-option" onClick={() => finish(choice)}
+          aria-label={activeContext ? `${outcomeLabel(choice, server)}, ${contextTag(activeContext).toLowerCase()}` : undefined}>
           {isOpponentChoice(choice, server) && <span className="gs-option-opp">AVV.</span>}
+          {activeContext && <span className="pc-tag">{contextTag(activeContext)}</span>}
           <img src={CHOICE_ICON[choice]} alt="" />
           <span>{outcomeLabel(choice, server)}</span>
         </button>)}
       </div>
+      {contextAllowed(shots) && <p className="pc-hint">{activeContext
+        ? 'Il contesto viene salvato con l’esito che tocchi. Toccando di nuovo il chip lo togli.'
+        : 'Tocca un contesto solo se è chiaro: se non tocchi nulla il punto resta senza contesto.'}</p>}
       <div className="gs-sheet-foot">
         <span className="gs-sheet-ball">{secondBall ? '2ª palla' : '1ª palla'}</span>
         <div className="gs-sheet-shots" role="group" aria-label="Colpi dello scambio">
