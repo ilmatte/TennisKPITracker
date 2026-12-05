@@ -258,15 +258,20 @@ var KPI_ENGINE = (function () {
 
   var CATALOG = [
     { id: 'P01', kpi: 'clean', group: 'cleanVar', scope: 'trend', pol: 'neg', sev: 3, title: 'Livello altalenante',
-      when: function (c) { var s = c.series.clean; if (s.length < 4) return null; var rg = Math.max.apply(null, s) - Math.min.apply(null, s); return rg >= T.cleanRange ? { mag: Math.min(1, rg / 25), vars: { range: fmt(rg), min: fmt(Math.min.apply(null, s)), max: fmt(Math.max.apply(null, s)) } } : null; },
+      when: function (c) { var s = c.series.clean; if (s.length < 2) return null; var rg = Math.max.apply(null, s) - Math.min.apply(null, s); return rg >= T.cleanRange ? { mag: Math.min(1, rg / 25), vars: { range: fmt(rg), min: fmt(Math.min.apply(null, s)), max: fmt(Math.max.apply(null, s)) } } : null; },
       evidence: 'Nelle ultime partite i punti puliti vanno da {min}% a {max}%: {range} punti di differenza tra la giornata migliore e la peggiore.',
       reading: 'Il problema non è il livello massimo ma la distanza tra le giornate buone e quelle storte. È il segnale tipico di chi gioca “a sensazione”: quando il colpo entra rischia di più, quando non entra non ha uno schema di riserva.',
       work: 'Definire con {nome} un piano di gioco “di base” (palla alta e profonda al centro, diagonale lunga) da usare appena il livello scende. In allenamento: serie a punteggio in cui conta solo non regalare punti.' },
-    { id: 'P02', kpi: 'clean', group: 'cleanFloor', scope: 'trend', pol: 'pos', sev: 2, title: 'Il pavimento si alza',
-      when: function (c) { var s = c.series.clean; if (s.length < 6) return null; var h = Math.floor(s.length / 2); var a = Math.min.apply(null, s.slice(0, h)), b2 = Math.min.apply(null, s.slice(h)); return b2 - a >= 3 ? { mag: Math.min(1, (b2 - a) / 10), vars: { prima: fmt(a), dopo: fmt(b2) } } : null; },
+    { id: 'P02', kpi: 'clean', group: 'cleanFloor', scope: 'trend', pol: 'pos', sev: 2, title: 'Il peggiore si alza',
+      when: function (c) { var s = c.series.clean; if (s.length < 2) return null; var h = Math.floor(s.length / 2); var a = Math.min.apply(null, s.slice(0, h)), b2 = Math.min.apply(null, s.slice(h)); return b2 - a >= 3 ? { mag: Math.min(1, (b2 - a) / 10), vars: { prima: fmt(a), dopo: fmt(b2) } } : null; },
       evidence: 'La partita peggiore è passata da {prima}% a {dopo}% di punti puliti.',
       reading: 'Anche nelle giornate no {nome} regala meno di prima. È esattamente l’obiettivo del progetto: ridurre la varianza, non inseguire il picco.',
       work: 'Mantenere le routine che stanno funzionando. Alzare gradualmente l’intensità delle situazioni di gioco in allenamento.' },
+    { id: 'P03', kpi: 'clean', group: 'cleanFloor', scope: 'trend', pol: 'neg', sev: 2, title: 'Il peggiore si abbassa',
+      when: function (c) { var s = c.series.clean; if (s.length < 2) return null; var h = Math.floor(s.length / 2); var a = Math.min.apply(null, s.slice(0, h)), b2 = Math.min.apply(null, s.slice(h)); return a - b2 >= 3 ? { mag: Math.min(1, (a - b2) / 10), vars: { prima: fmt(a), dopo: fmt(b2) } } : null; },
+      evidence: 'La partita peggiore è passata da {prima}% a {dopo}% di punti puliti.',
+      reading: 'Nelle giornate no {nome} regala più di prima: le giornate storte si stanno allargando. È la direzione opposta all’obiettivo del progetto: la varianza cresce, e il picco non basta a compensarla.',
+      work: 'Rivedere le routine che non stanno reggendo nelle giornate no. Abbassare l’intensità delle situazioni di gioco in allenamento finché il peggiore non torna a salire.' },
 
     { id: 'S01', kpi: 'serve', group: 'srvDf', scope: 'both', pol: 'neg', sev: 3, title: 'Seconda di servizio a rischio',
       when: function (c) { var s = c.k.serve; if (!s.svcGames || s.svcGames < 5) return null; return s.dfGame > T.dfGame ? { mag: Math.min(1, s.dfGame / 1.2), vars: { dfg: fmt(s.dfGame, 2), sec: fmt(s.second.v) } } : null; },

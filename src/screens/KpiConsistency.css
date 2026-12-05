@@ -47,26 +47,52 @@
 .kc-chip.bad{background:#FFE0E3;color:#9F1D24}
 
 /* Punti puliti */
-.kc-hero-card{border-radius:22px;background:#0B2A5B;color:#fff;overflow:hidden;box-shadow:0 10px 24px rgba(11,42,91,.22);scroll-margin-top:16px}
+.kc-hero-card{position:relative;border-radius:22px;background:#0B2A5B;color:#fff;box-shadow:0 10px 24px rgba(11,42,91,.22);scroll-margin-top:16px}
 .kc-hero-main{padding:16px;display:flex;flex-direction:column;gap:12px}
+.kc-hero-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;margin:-6px -8px -6px 0}
+.kc-hero-number{display:flex;align-items:center;gap:10px}
+.kc-trend{flex:none;width:30px;height:30px;border-radius:15px;display:inline-flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;line-height:1;background:#EEF2F8;color:#3E4F6B}
+.kc-trend.good{background:#D3F2DC;color:#14532D}
+.kc-trend.bad{background:#FFE0E3;color:#9F1D24}
+.kc-spark.hero{display:block;width:100%;height:auto;max-height:130px}
 .kc-hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .kc-hero-value{display:flex;flex-direction:column;gap:4px}
 .kc-hero-kicker{font-size:11px;font-weight:800;letter-spacing:.14em;color:#C8F03A}
 .kc-hero-value strong{font-size:44px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .kc-hero-desc{font-size:12.5px;font-weight:600;line-height:1.35;color:rgba(255,255,255,.82)}
-.kc-hero-top .kc-spark{flex:none;margin-top:6px}
 .kc-hero-top .kc-chip{flex:none;margin-top:6px}
 .kc-hero-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .kc-hero-stats div{border-radius:14px;background:rgba(255,255,255,.08);padding:8px 10px;display:flex;flex-direction:column;gap:2px}
 .kc-hero-stats span{font-size:11px;font-weight:700;color:rgba(255,255,255,.78)}
 .kc-hero-stats strong{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
-.kc-hero-toggle{width:100%;min-height:52px;box-sizing:border-box;border:0;border-top:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);padding:8px 16px;display:flex;align-items:center;gap:10px;color:#fff}
+.kc-hero-toggle-row{display:flex;align-items:center;border-top:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);padding-right:8px}
+.kc-hero-toggle-row:last-child{border-radius:0 0 22px 22px}
+.kc-hero-toggle{flex:1;min-width:0;min-height:52px;box-sizing:border-box;border:0;background:transparent;padding:8px 16px;display:flex;align-items:center;gap:10px;color:#fff}
+.kc-hero-toggle-row .kc-hero-toggle:focus-visible{border-radius:0 0 0 22px}
 .kc-hero-toggle>span:not(.kc-chev){flex:1;min-width:0;text-align:left;font-size:14px;font-weight:800}
 .kc-hero-analyses{padding:0 12px 12px;display:flex;flex-direction:column;gap:10px}
 .kc-hero-analyses .kc-analysis{border:0}
 .kc-hero-none{padding:2px 4px;font-size:13px;font-weight:600;color:rgba(255,255,255,.85)}
 .kc-chev{display:flex;transition:transform .2s}
 .kc-chev.open{transform:rotate(180deg)}
+
+/* Info popover */
+.kc-info{position:relative;flex:none;display:inline-flex}
+.kc-info-button{width:40px;height:40px;border:0;border-radius:20px;background:transparent;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.kc-info-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:30;width:min(320px,calc(100vw - 56px));box-sizing:border-box;border-radius:16px;background:#fff;color:#0B2A5B;border:1px solid #DCE5F3;box-shadow:0 12px 30px rgba(2,32,61,.28);padding:12px 14px;display:flex;flex-direction:column;gap:8px;text-align:left}
+.kc-info-pop p{margin:0;font-size:12.5px;font-weight:500;line-height:1.45;color:#22385E}
+.kc-info-pop b{font-weight:800;color:#0B2A5B}
+
+/* KPI info sheet */
+.kc-kpi-info{display:flex;flex-direction:column;gap:14px;padding:0 4px}
+.kc-kpi-info-close{align-self:flex-end;height:36px;padding:0 14px;border-radius:18px;border:1.5px solid #CFDCF2;background:#fff;color:#0B2A5B;font-size:13px;font-weight:800}
+.kc-kpi-info section{display:flex;flex-direction:column;gap:8px}
+.kc-kpi-info h3{margin:0;font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#3E4F6B}
+.kc-kpi-info p{margin:0;font-size:13px;font-weight:500;line-height:1.45;color:#22385E}
+.kc-kpi-info b{font-weight:800;color:#0B2A5B}
+.kc-kpi-info-note{border-radius:12px;background:#F2FAD9;padding:8px 10px}
+.kc-kpi-info-row{border-top:1px solid #EEF2F8;padding-top:8px;display:flex;flex-direction:column;gap:4px}
+.kc-kpi-info-row strong{font-size:14px;font-weight:800;color:#0B2A5B}
 
 /* Su cosa lavorare adesso */
 .kc-focus{border-radius:22px;background:#fff;border:1px solid #DCE5F3;box-shadow:0 4px 14px rgba(11,42,91,.06);overflow:hidden}
@@ -89,9 +115,12 @@
 .kc-card-head{display:flex;align-items:center;gap:10px}
 .kc-card-num{flex:none;width:28px;height:28px;border-radius:14px;background:#0B2A5B;color:#C8F03A;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center}
 .kc-card-head h3{margin:0;flex:1;min-width:0;font-size:15px;font-weight:800;line-height:1.2}
-.kc-card-value{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
-.kc-card-value>div{display:flex;flex-direction:column;gap:4px;min-width:0}
-.kc-card-value .kc-spark{flex:none}
+.kc-card-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;align-items:start}
+.kc-card-top .kc-card-head{grid-column:1/-1;margin:-6px -8px -6px 0}
+.kc-card-top .kc-card-value{grid-column:1;grid-row:2;align-self:center}
+.kc-card-top .kc-spark{grid-column:2;grid-row:2;align-self:center}
+.kc-card-value{display:flex;flex-direction:column;gap:4px;min-width:0}
+.kc-card-unit{font-size:15px;font-weight:800;color:#3E4F6B}
 .kc-card-label{font-size:12px;font-weight:700;color:#4A5A75}
 .kc-card-number{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .kc-card-number strong{font-size:30px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}

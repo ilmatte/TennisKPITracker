@@ -49,10 +49,22 @@
       "polarita": "pos",
       "gravita": 2,
       "gruppo": "cleanFloor",
-      "titolo": "Il pavimento si alza",
+      "titolo": "Il peggiore si alza",
       "cosaDiconoIDati": "La partita peggiore è passata da {prima}% a {dopo}% di punti puliti.",
       "letturaTecnica": "Anche nelle giornate no {nome} regala meno di prima. È esattamente l’obiettivo del progetto: ridurre la varianza, non inseguire il picco.",
       "suCosaLavorare": "Mantenere le routine che stanno funzionando. Alzare gradualmente l’intensità delle situazioni di gioco in allenamento."
+    },
+    {
+      "id": "P03",
+      "kpi": "clean",
+      "scope": "trend",
+      "polarita": "neg",
+      "gravita": 2,
+      "gruppo": "cleanFloor",
+      "titolo": "Il peggiore si abbassa",
+      "cosaDiconoIDati": "La partita peggiore è passata da {prima}% a {dopo}% di punti puliti.",
+      "letturaTecnica": "Nelle giornate no {nome} regala più di prima: le giornate storte si stanno allargando. È la direzione opposta all’obiettivo del progetto: la varianza cresce, e il picco non basta a compensarla.",
+      "suCosaLavorare": "Rivedere le routine che non stanno reggendo nelle giornate no. Abbassare l’intensità delle situazioni di gioco in allenamento finché il peggiore non torna a salire."
     },
     {
       "id": "S01",

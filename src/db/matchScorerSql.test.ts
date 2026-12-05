@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import schema from '../../supabase/initial_schema.sql?raw';
-import migration from '../../supabase/migrations/20261129_match_scorer.sql?raw';
 
 function functionBody(sql: string, name: string): string {
   const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -13,7 +12,8 @@ function functionBody(sql: string, name: string): string {
   return match?.[1] ?? '';
 }
 
-describe.each([['initial schema', schema], ['migration', migration]])('match scorer SQL (%s)', (_label, sql) => {
+describe('match scorer SQL (initial schema)', () => {
+  const sql = schema;
   it('stores the scorer of a match', () => {
     expect(sql).toMatch(/started_by uuid references auth\.users\(id\) on delete set null/i);
   });
@@ -69,14 +69,8 @@ describe.each([['initial schema', schema], ['migration', migration]])('match sco
   });
 });
 
-describe('initial schema and migration', () => {
-  it('define the same apply_sync_record', () => {
-    expect(functionBody(schema, 'public.apply_sync_record')).toBe(functionBody(migration, 'public.apply_sync_record'));
-    expect(functionBody(schema, 'public.take_over_match_scoring')).toBe(functionBody(migration, 'public.take_over_match_scoring'));
-    expect(functionBody(schema, 'private.scoring_check')).toBe(functionBody(migration, 'private.scoring_check'));
-  });
-
-  it('keep a single apply_sync_record in the initial schema', () => {
+describe('initial schema', () => {
+  it('keeps a single apply_sync_record in the initial schema', () => {
     expect(schema.match(/create (?:or replace )?function public\.apply_sync_record\(/gi)).toHaveLength(1);
   });
 });

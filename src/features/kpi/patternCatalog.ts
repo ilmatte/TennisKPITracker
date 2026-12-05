@@ -53,6 +53,8 @@ export interface Pattern {
   reading: string;
   /** "Su cosa lavorare". */
   work: string;
+  /** Why the pattern fired, with the real thresholds of its condition (info tooltip). Optional. */
+  why?: string;
 }
 
 const min = (values: readonly (number | null)[]) => Math.min(...values.map(v => v ?? 0));
@@ -62,21 +64,31 @@ const clamp1 = (x: number) => Math.min(1, x);
 /** Comparisons with a missing value are false, as in the reference engine (null >= x is false for x > 0). */
 const num = (v: number | null | undefined) => v ?? NaN;
 
-type Texts = Pick<Pattern, 'title' | 'evidence' | 'reading' | 'work'>;
+type Texts = Pick<Pattern, 'title' | 'evidence' | 'reading' | 'work' | 'why'>;
 
-/** Pattern texts, verbatim from catalogo-pattern.json. */
+/** Pattern texts, verbatim from catalogo-pattern.json (P02 renamed "Il peggiore si alza"; P03 is its mirror). `why`
+ *  explains the condition that fired, with the thresholds passed in the vars. */
 const TEXTS: Record<string, Texts> = {
   P01: {
     title: "Livello altalenante",
     evidence: "Nelle ultime partite i punti puliti vanno da {min}% a {max}%: {range} punti di differenza tra la giornata migliore e la peggiore.",
     reading: "Il problema non è il livello massimo ma la distanza tra le giornate buone e quelle storte. È il segnale tipico di chi gioca “a sensazione”: quando il colpo entra rischia di più, quando non entra non ha uno schema di riserva.",
     work: "Definire con {nome} un piano di gioco “di base” (palla alta e profonda al centro, diagonale lunga) da usare appena il livello scende. In allenamento: serie a punteggio in cui conta solo non regalare punti.",
+    why: "Rilevato perché sulle {partite} partite della finestra i punti puliti vanno da {min}% a {max}%: {range} punti di differenza, almeno {soglia} richiesti (servono almeno {minPartite} partite).",
   },
   P02: {
-    title: "Il pavimento si alza",
+    title: "Il peggiore si alza",
     evidence: "La partita peggiore è passata da {prima}% a {dopo}% di punti puliti.",
     reading: "Anche nelle giornate no {nome} regala meno di prima. È esattamente l’obiettivo del progetto: ridurre la varianza, non inseguire il picco.",
     work: "Mantenere le routine che stanno funzionando. Alzare gradualmente l’intensità delle situazioni di gioco in allenamento.",
+    why: "Rilevato perché il Peggiore è salito da {prima}% ({gruppoPrima}) a {dopo}% ({gruppoDopo}): +{diff} punti, almeno {soglia} richiesti (servono almeno {minPartite} partite).",
+  },
+  P03: {
+    title: "Il peggiore si abbassa",
+    evidence: "La partita peggiore è passata da {prima}% a {dopo}% di punti puliti.",
+    reading: "Nelle giornate no {nome} regala più di prima: le giornate storte si stanno allargando. È la direzione opposta all’obiettivo del progetto: la varianza cresce, e il picco non basta a compensarla.",
+    work: "Rivedere le routine che non stanno reggendo nelle giornate no. Abbassare l’intensità delle situazioni di gioco in allenamento finché il peggiore non torna a salire.",
+    why: "Rilevato perché il Peggiore è sceso da {prima}% ({gruppoPrima}) a {dopo}% ({gruppoDopo}): −{diff} punti, almeno {soglia} richiesti (servono almeno {minPartite} partite).",
   },
   S01: {
     title: "Seconda di servizio a rischio",
@@ -225,25 +237,48 @@ const phase = (index: 0 | 1 | 2): Pick<Definition, 'minSample' | 'when'> => ({
   },
 });
 
+/** Minimum matches of the window for the clean-points patterns (P01, P02, P03). */
+export const CLEAN_MIN_MATCHES = 2;
+/** Minimum change of the worst match (percentage points) for P02 / P03. */
+export const WORST_SHIFT = 3;
+
+const olderGroup = (n: number) => n === 1 ? 'la partita più vecchia' : `le ${n} partite più vecchie`;
+const recentGroup = (n: number) => n === 1 ? 'la partita più recente' : `le ${n} partite più recenti`;
+
+/** P02 (direction +1) / P03 (−1): the window split in two halves, the worst match of the recent half vs the worst
+ *  of the older half; fires when it moved by at least WORST_SHIFT points in the given direction. */
+function worstShift(s: readonly (number | null)[], direction: 1 | -1): PatternHit | null {
+  const half = Math.floor(s.length / 2);
+  const before = min(s.slice(0, half));
+  const after = min(s.slice(half));
+  const shift = (after - before) * direction;
+  return shift >= WORST_SHIFT ? { magnitude: clamp1(shift / 10), vars: {
+    prima: fmt(before), dopo: fmt(after), diff: fmt(shift), soglia: fmt(WORST_SHIFT), minPartite: CLEAN_MIN_MATCHES,
+    gruppoPrima: olderGroup(half), gruppoDopo: recentGroup(s.length - half),
+  } } : null;
+}
+
 const pressureSample = (c: PatternContext) => c.k.press.p.n >= c.t.minPress;
 
 const DEFINITIONS: Definition[] = [
   { id: 'P01', kpi: 'clean', group: 'cleanVar', scope: 'trend', polarity: 'neg', severity: 3,
-    minSample: c => c.series.clean.length >= 4,
+    minSample: c => c.series.clean.length >= CLEAN_MIN_MATCHES,
     when: c => {
       const s = c.series.clean;
       const range = max(s) - min(s);
-      return range >= c.t.cleanRange ? { magnitude: clamp1(range / 25), vars: { range: fmt(range), min: fmt(min(s)), max: fmt(max(s)) } } : null;
+      return range >= c.t.cleanRange ? { magnitude: clamp1(range / 25), vars: {
+        range: fmt(range), min: fmt(min(s)), max: fmt(max(s)),
+        partite: s.length, soglia: fmt(c.t.cleanRange), minPartite: CLEAN_MIN_MATCHES,
+      } } : null;
     } },
+  // P02 / P03: the same comparison, mirrored. Same group: only one of them can be active (they also exclude each other
+  // by construction). P03 is negative, so it ranks among the "da allenare", below P01 (lower severity).
   { id: 'P02', kpi: 'clean', group: 'cleanFloor', scope: 'trend', polarity: 'pos', severity: 2,
-    minSample: c => c.series.clean.length >= 6,
-    when: c => {
-      const s = c.series.clean;
-      const half = Math.floor(s.length / 2);
-      const before = min(s.slice(0, half));
-      const after = min(s.slice(half));
-      return after - before >= 3 ? { magnitude: clamp1((after - before) / 10), vars: { prima: fmt(before), dopo: fmt(after) } } : null;
-    } },
+    minSample: c => c.series.clean.length >= CLEAN_MIN_MATCHES,
+    when: c => worstShift(c.series.clean, +1) },
+  { id: 'P03', kpi: 'clean', group: 'cleanFloor', scope: 'trend', polarity: 'neg', severity: 2,
+    minSample: c => c.series.clean.length >= CLEAN_MIN_MATCHES,
+    when: c => worstShift(c.series.clean, -1) },
 
   { id: 'S01', kpi: 'serve', group: 'srvDf', scope: 'both', polarity: 'neg', severity: 3,
     minSample: c => c.k.serve.svcGames >= 5,

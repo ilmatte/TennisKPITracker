@@ -1,5 +1,5 @@
 import './KpiConsistency.css';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { useFamily } from '../features/families/FamilyContextDefinition';
@@ -7,13 +7,15 @@ import { FITP_RANKING_CATEGORY_LABELS, FITP_RANKINGS } from '../features/players
 import { playerShortName } from '../features/players/playerNames';
 import { detectPatterns, focusPatterns, type DetectedPattern } from '../features/kpi/detectPatterns';
 import { fmt } from '../features/kpi/format';
-import { buildCards, buildHero, type HeroModel, type KpiCardModel, type Tone } from '../features/kpi/kpiCards';
+import { buildCards, buildHero, buildHeroInfo, type HeroModel, type KpiCardModel, type Tone } from '../features/kpi/kpiCards';
+import { WINDOW_NOTE, kpiCopy } from '../features/kpi/kpiCopy';
 import { kpiCache, windowOf, type KpiMatch, type WindowSize } from '../features/kpi/kpiView';
 import { KPI_NAMES, type KpiKey } from '../features/kpi/patternCatalog';
 import {
   readSelectedPlayer, storeSelectedPlayer, useKpiPlayers, useKpiThresholds, usePlayerKpiMatches, type KpiPlayer,
 } from '../features/kpi/useKpiData';
 import type { Player } from '../types';
+import { InfoIcon } from './sharingIcons';
 
 /** KPI · Consistenza (tab Statistiche): the KPIs of ONE player at a time, as a trend over the last 5 / 10 / all matches
  *  or for a single match, with the technical analyses produced by the pattern engine. Layout, measures and texts from
@@ -132,16 +134,16 @@ export function KpiConsistency() {
                   <button type="button" key={size} aria-pressed={windowSize === size} className={windowSize === size ? 'on' : ''}
                     onClick={() => setWindowSize(size)}>{label}</button>)}
               </div>
-              <p className="kc-window-note">KPI di {name} su {model.windowMatches.length} {model.windowMatches.length === 1 ? 'partita' : 'partite'} · {model.W.n} punti. Linea = andamento, fascia = oscillazione.</p>
+              <p className="kc-window-note">KPI di {name} su {model.windowMatches.length} {model.windowMatches.length === 1 ? 'partita' : 'partite'} · {model.W.n} punti totali giocati. Linea = andamento, fascia = oscillazione.</p>
             </div>
             : <MatchButton current={model.current} lastName={lastName} onOpen={() => setSheet('match')} />}
 
-          <HeroCard hero={model.hero} trend={view === 'trend'} analyses={model.patterns.filter(p => p.kpi === 'clean')}
+          <HeroCard hero={model.hero} trend={view === 'trend'} windowSize={windowSize} analyses={model.patterns.filter(p => p.kpi === 'clean')}
             open={open === 'clean'} onToggle={() => setOpen(open === 'clean' ? null : 'clean')} />
 
           <FocusList trend={view === 'trend'} patterns={focusPatterns(model.patterns)} onPick={goToPattern} />
 
-          {model.cards.map(card => <KpiCard key={card.key} card={card} analyses={model.patterns.filter(p => p.kpi === card.key)}
+          {model.cards.map(card => <KpiCard key={card.key} card={card} name={name} analyses={model.patterns.filter(p => p.kpi === card.key)}
             open={open === card.key} onToggle={() => setOpen(open === card.key ? null : card.key)} />)}
 
           <p className="kc-disclaimer">Le analisi sono generate in automatico confrontando i dati con soglie predefinite. Sono un supporto alla lettura dell'allenatore, non una diagnosi. Ogni valore indica tra parentesi i punti su cui è calcolato.</p>
@@ -191,8 +193,12 @@ function MatchButton({ current, lastName, onOpen }: { current: KpiMatch; lastNam
   </button>;
 }
 
-/** Mini chart: line of the per-match values and band between their minimum and maximum. */
-function Sparkline({ values, width, height, label, variant }: { values: (number | null)[]; width: number; height: number; label: string; variant: 'hero' | 'card' }) {
+/** Mini chart: line of the per-match values, band between their minimum and maximum, and a small Y scale with three
+ *  ticks (minimum, middle, maximum of the values) so that the numbers can be read without overlaps whatever the number
+ *  of matches. The hero variant scales with the card width (viewBox); the card variant has a fixed size. */
+function Sparkline({ values, width, height, label, variant, dec = 0, unit = '' }: {
+  values: (number | null)[]; width: number; height: number; label: string; variant: 'hero' | 'card'; dec?: number; unit?: string;
+}) {
   const v = values.map(x => x ?? 0);
   if (!v.length) return null;
   const mn = Math.min(...v);
@@ -200,15 +206,50 @@ function Sparkline({ values, width, height, label, variant }: { values: (number 
   const pad = (mx - mn) * 0.25 || 1;
   const lo = mn - pad;
   const hi = mx + pad;
-  const X = (i: number) => v.length < 2 ? width / 2 : 4 + (i * (width - 8)) / (v.length - 1);
-  const Y = (x: number) => 4 + (height - 8) * (1 - (x - lo) / (hi - lo));
-  const d = v.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(x).toFixed(1)}`).join(' ');
   const hero = variant === 'hero';
-  return <svg className="kc-spark" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
-    <rect x="0" y={Y(mx).toFixed(1)} width={width} height={Math.max(2, Y(mn) - Y(mx)).toFixed(1)} rx={hero ? 4 : 3} fill={hero ? 'rgba(200,240,58,0.16)' : '#EEF3FB'} />
+  const fontSize = hero ? 10.5 : 9.5;
+  const ticks = mx === mn ? [mx] : [mx, (mx + mn) / 2, mn];
+  const tickText = (x: number) => `${fmt(x, dec)}${unit}`;
+  // Left gutter for the labels: about 0.6 em per character.
+  const gutter = Math.ceil(Math.max(...ticks.map(t => tickText(t).length)) * fontSize * 0.6) + 6;
+  const X = (i: number) => v.length < 2 ? (gutter + width) / 2 : gutter + 5 + (i * (width - gutter - 10)) / (v.length - 1);
+  const Y = (x: number) => 5 + (height - 10) * (1 - (x - lo) / (hi - lo));
+  const d = v.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(x).toFixed(1)}`).join(' ');
+  const muted = hero ? 'rgba(255,255,255,.72)' : '#5C6B85';
+  return <svg className={`kc-spark ${variant}`} {...hero ? {} : { width, height }} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+    <rect x={gutter} y={Y(mx).toFixed(1)} width={width - gutter} height={Math.max(2, Y(mn) - Y(mx)).toFixed(1)} rx={hero ? 4 : 3} fill={hero ? 'rgba(200,240,58,0.16)' : '#EEF3FB'} />
+    {ticks.map(t => <g key={t} aria-hidden="true">
+      <line x1={gutter} x2={width} y1={Y(t).toFixed(1)} y2={Y(t).toFixed(1)} stroke={hero ? 'rgba(255,255,255,.18)' : '#D3DCEC'} strokeWidth="1" strokeDasharray="3 3" />
+      <text x={gutter - 5} y={Y(t).toFixed(1)} textAnchor="end" dominantBaseline="central" fontSize={fontSize} fontWeight="700" fill={muted} style={{ fontVariantNumeric: 'tabular-nums' }}>{tickText(t)}</text>
+    </g>)}
     <path d={d} fill="none" stroke={hero ? '#C8F03A' : '#0B2A5B'} strokeWidth={hero ? 2.5 : 2} strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx={X(v.length - 1).toFixed(1)} cy={Y(v[v.length - 1]).toFixed(1)} r={hero ? 4 : 3.5} fill={hero ? '#C8F03A' : '#2F8F3E'} />
+    {v.length > 1 && v.slice(0, -1).map((x, i) => <circle key={i} cx={X(i).toFixed(1)} cy={Y(x).toFixed(1)} r={hero ? 2.5 : 2} fill={hero ? '#C8F03A' : '#0B2A5B'} />)}
+    <circle cx={X(v.length - 1).toFixed(1)} cy={Y(v[v.length - 1]).toFixed(1)} r={hero ? 4.5 : 3.5} fill={hero ? '#C8F03A' : '#2F8F3E'} />
   </svg>;
+}
+
+/** Info icon that opens a popover on tap; a tap outside it (or Escape) closes it. */
+function InfoPopover({ label, color, children }: { label: string; color: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  return <span ref={ref} className="kc-info">
+    <button type="button" className="kc-info-button" aria-label={label} aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}>
+      <InfoIcon size={20} color={color} width={2.2} />
+    </button>
+    {open && <div id={id} className="kc-info-pop" role="dialog" aria-label={label}>{children}</div>}
+  </span>;
 }
 
 const ToneChip = ({ text, tone, ariaLabel }: { text: string; tone: Tone; ariaLabel?: string }) =>
@@ -217,27 +258,44 @@ const ToneChip = ({ text, tone, ariaLabel }: { text: string; tone: Tone; ariaLab
 const bulbIcon = (color: string) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z" /></svg>;
 const chevron = (color: string, open: boolean) => <span className={`kc-chev${open ? ' open' : ''}`}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></span>;
 
-function HeroCard({ hero, trend, analyses, open, onToggle }: { hero: HeroModel; trend: boolean; analyses: DetectedPattern[]; open: boolean; onToggle: () => void }) {
+function HeroCard({ hero, trend, windowSize, analyses, open, onToggle }: {
+  hero: HeroModel; trend: boolean; windowSize: WindowSize; analyses: DetectedPattern[]; open: boolean; onToggle: () => void;
+}) {
+  // Only the patterns active now, each with the condition that fired it.
+  const reasons = analyses.filter(pattern => pattern.why);
   return <section id="kpi-clean" className="kc-hero-card" aria-labelledby="kc-clean-title">
     <div className="kc-hero-main">
+      <div className="kc-hero-head">
+        <span id="kc-clean-title" className="kc-hero-kicker">PUNTI PULITI</span>
+        {trend && <InfoPopover label="Come leggere i punti puliti" color="#FFFFFF">
+          {buildHeroInfo(windowSize).map(item => <p key={item.title}><b>{item.title}</b>: {item.text}</p>)}
+        </InfoPopover>}
+      </div>
       <div className="kc-hero-top">
         <div className="kc-hero-value">
-          <span id="kc-clean-title" className="kc-hero-kicker">PUNTI PULITI</span>
-          <strong>{hero.value}</strong>
+          <span className="kc-hero-number">
+            <strong>{hero.value}</strong>
+            {hero.trend && <span className={`kc-trend ${hero.trend.tone}`} role="img" aria-label={hero.trend.label}>{hero.trend.symbol}</span>}
+          </span>
           <span className="kc-hero-desc">Punti senza doppio fallo né errore gratuito</span>
         </div>
-        {trend && hero.spark && <Sparkline variant="hero" width={132} height={64} values={hero.spark.values} label={hero.spark.label} />}
         {!trend && hero.delta && <ToneChip {...hero.delta} />}
       </div>
+      {trend && hero.spark && <Sparkline variant="hero" width={320} height={92} values={hero.spark.values} label={hero.spark.label} dec={hero.spark.dec} unit={hero.spark.unit} />}
       <div className="kc-hero-stats">
         {hero.stats.map(stat => <div key={stat.label}><span>{stat.label}</span><strong>{stat.value}</strong></div>)}
       </div>
     </div>
-    <button type="button" className="kc-hero-toggle" aria-expanded={open} aria-controls="kc-an-clean" onClick={onToggle}>
-      {bulbIcon('#C8F03A')}
-      <span>{analyses.length ? `Analisi tecnica · ${analyses.length} pattern` : 'Analisi tecnica'}</span>
-      {chevron('#FFFFFF', open)}
-    </button>
+    <div className="kc-hero-toggle-row">
+      <button type="button" className="kc-hero-toggle" aria-expanded={open} aria-controls="kc-an-clean" onClick={onToggle}>
+        {bulbIcon('#C8F03A')}
+        <span>{analyses.length ? `Analisi tecnica · ${analyses.length} pattern` : 'Analisi tecnica'}</span>
+        {chevron('#FFFFFF', open)}
+      </button>
+      {reasons.length > 0 && <InfoPopover label="Perché è stato rilevato" color="#FFFFFF">
+        {reasons.map(pattern => <p key={pattern.id}>{reasons.length > 1 && <b>{pattern.title}: </b>}{pattern.why}</p>)}
+      </InfoPopover>}
+    </div>
     {open && <div id="kc-an-clean" className="kc-hero-analyses">
       {analyses.map(pattern => <Analysis key={pattern.id} pattern={pattern} />)}
       {!analyses.length && <span className="kc-hero-none">Nessun pattern rilevato sui punti puliti.</span>}
@@ -264,21 +322,29 @@ function FocusList({ trend, patterns, onPick }: { trend: boolean; patterns: Dete
   </section>;
 }
 
-function KpiCard({ card, analyses, open, onToggle }: { card: KpiCardModel; analyses: DetectedPattern[]; open: boolean; onToggle: () => void }) {
+function KpiCard({ card, name, analyses, open, onToggle }: { card: KpiCardModel; name: string; analyses: DetectedPattern[]; open: boolean; onToggle: () => void }) {
   const negatives = analyses.filter(a => a.polarity === 'neg').length;
   const panelId = `kc-an-${card.key}`;
+  const [info, setInfo] = useState(false);
   return <section id={`kpi-${card.key}`} className="kc-card" aria-labelledby={`kc-title-${card.key}`}>
     <div className="kc-card-main">
-      <div className="kc-card-head">
-        <span className="kc-card-num" aria-hidden="true">{card.num}</span>
-        <h3 id={`kc-title-${card.key}`}>{card.name}</h3>
-      </div>
-      <div className="kc-card-value">
-        <div>
-          <span className="kc-card-label">{card.mainLabel}</span>
-          <span className="kc-card-number"><strong>{card.main}</strong><ToneChip {...card.chip} /></span>
+      <div className="kc-card-top">
+        <div className="kc-card-head">
+          <span className="kc-card-num" aria-hidden="true">{card.num}</span>
+          <h3 id={`kc-title-${card.key}`}>{card.name}</h3>
+          <button type="button" className="kc-info-button" aria-label={`Come si calcola: ${card.name}`} aria-haspopup="dialog" onClick={() => setInfo(true)}>
+            <InfoIcon size={20} color="#0B2A5B" width={2.2} />
+          </button>
         </div>
-        {card.spark && <Sparkline variant="card" width={112} height={44} values={card.spark.values} label={card.spark.label} />}
+        <div className="kc-card-value">
+          <span className="kc-card-label">{card.mainLabel}</span>
+          <span className="kc-card-number">
+            <strong>{card.main}{card.mainUnit && <small className="kc-card-unit"> {card.mainUnit}</small>}</strong>
+            <ToneChip {...card.chip} />
+          </span>
+        </div>
+        {/* The chart sits at the right of the value, under the info icon of the title row: both stay visible. */}
+        {card.spark && <Sparkline variant="card" width={148} height={84} values={card.spark.values} label={card.spark.label} dec={card.spark.dec} unit={card.spark.unit} />}
       </div>
       {card.stack && <div className="kc-stack">
         <div className="kc-stack-bar" role="img" aria-label={card.stack.map(s => `${s.label} ${s.text}`).join(', ')}>
@@ -308,7 +374,35 @@ function KpiCard({ card, analyses, open, onToggle }: { card: KpiCardModel; analy
       {analyses.map(pattern => <Analysis key={pattern.id} pattern={pattern} />)}
       {!analyses.length && <span className="kc-none">Nessun pattern rilevato: i valori sono nella norma o i punti non bastano per una lettura affidabile.</span>}
     </div>}
+    {info && <BottomSheet kicker={`KPI ${card.num} · COME SI CALCOLA`} title={card.name} onClose={() => setInfo(false)}>
+      <KpiInfo card={card} name={name} onClose={() => setInfo(false)} />
+    </BottomSheet>}
   </section>;
+}
+
+/** Info sheet of a KPI card: the reference value and every row of the card, from the copy of kpiCopy.ts. */
+function KpiInfo({ card, name, onClose }: { card: KpiCardModel; name: string; onClose: () => void }) {
+  const copy = kpiCopy(card.key, name);
+  return <div className="kc-kpi-info">
+    <button type="button" className="kc-kpi-info-close" onClick={onClose}>Chiudi</button>
+    <section>
+      <h3>KPI di riferimento · {card.mainLabel}</h3>
+      <p><b>Come si calcola</b>: {copy.main.how}</p>
+      <p><b>Cosa significa</b>: {copy.main.meaning}</p>
+      <p className="kc-kpi-info-note">{WINDOW_NOTE}</p>
+    </section>
+    <section>
+      <h3>Le righe della sezione</h3>
+      {card.rows.map(row => {
+        const entry = copy.rows[row.label];
+        return entry && <div key={row.label} className="kc-kpi-info-row">
+          <strong>{row.label}</strong>
+          <p><b>Come si calcola</b>: {entry.how}</p>
+          <p><b>Cosa significa</b>: {entry.meaning}</p>
+        </div>;
+      })}
+    </section>
+  </div>;
 }
 
 function Analysis({ pattern }: { pattern: DetectedPattern }) {

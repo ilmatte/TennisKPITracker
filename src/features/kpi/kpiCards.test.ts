@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { computeKpis, computeWindow, type ConsistencyKpis } from './consistencyKpis';
-import { buildCards, type CardRow, type CardsInput, type KpiCardModel } from './kpiCards';
+import { buildCards, buildHero, buildHeroInfo, heroTrend, type CardRow, type CardsInput, type KpiCardModel } from './kpiCards';
+import { KPI_COPY } from './kpiCopy';
+import { detectPatterns } from './detectPatterns';
 import { deriveContext } from './kpiPoints';
 import { scoredGames, testMatch, type PointSpec } from './testFixtures';
 
@@ -109,5 +111,100 @@ describe('KPI cards · single match (unchanged)', () => {
     expect(rowOf(cards, 'psych', 'Errori a catena')).toEqual({ label: 'Errori a catena', sub: '2 o più errori di fila', value: '1' });
     expect(rowOf(cards, 'psych', 'Max punti persi di fila').value).toBe('3');
     expect(cards).toMatchSnapshot();
+  });
+});
+
+describe('KPI cards · notes count the matches with data (trend)', () => {
+  it('adds the matches of the window that have data for the KPI, singular and plural', () => {
+    const cards = trend([M1, M2, M3]);
+    // One service game per match, no double fault.
+    expect(card(cards, 'serve').foot).toBe('0 doppi falli in 3 game al servizio (tie-break esclusi) su 3 partite.');
+    // Only m2 has a rally of 9+ shots.
+    expect(card(cards, 'hold').foot).toBe('Calcolato su 1 scambio da 9 colpi in su, giocati in 1 partita.');
+    expect(card(cards, 'plus1').foot).toMatch(/^Su \d+ punti al servizio in 3 partite, doppi falli esclusi/);
+  });
+
+  it('a single match keeps the note without the matches', () => {
+    const k = computeKpis(M3);
+    const cards = buildCards({ view: 'match', k, ref: k, series: [], refSeries: [k] });
+    expect(card(cards, 'serve').foot).toBe('0 doppi falli in 1 game al servizio (tie-break esclusi).');
+  });
+});
+
+describe('KPI 1 · double faults as a frequency', () => {
+  it('shows the big number and the "ultima" chip as a frequency', () => {
+    // No double fault in the window nor in the last match.
+    const c = card(trend([M1, M2, M3]), 'serve');
+    expect([c.main, c.mainUnit]).toEqual(['nessuno', undefined]);
+    expect(c.chip.text).toBe('ultima nessuno');
+  });
+
+  it('labels the rows with the real denominators of the window', () => {
+    const cards = trend([M1, M2, M3]);
+    expect(rowOf(cards, 'serve', 'Prime in campo').sub).toBe('su 18 punti al servizio');
+    expect(rowOf(cards, 'serve', 'Seconda sicura').sub).toBe('su 2 seconde giocate');
+    expect(rowOf(trend([M3]), 'serve', 'Seconda sicura').sub).toBe('su 2 seconde giocate');
+  });
+});
+
+describe('Punti puliti · trend indicator and info', () => {
+  it('↑ / ↓ from 1 percentage point, = in between, nothing with one match', () => {
+    expect(heroTrend(81, 80, 3)?.symbol).toBe('↑');
+    expect(heroTrend(80.9, 80, 3)?.symbol).toBe('=');
+    expect(heroTrend(79, 80, 3)).toMatchObject({ symbol: '↓', tone: 'bad' });
+    expect(heroTrend(79.5, 80, 3)?.symbol).toBe('=');
+    expect(heroTrend(70, 70, 1)).toBeUndefined();
+  });
+
+  it('labels the worst match "Peggiore"', () => {
+    const series = [M1, M2, M3].map(computeKpis);
+    const hero = buildHero({ view: 'trend', k: computeWindow([M1, M2, M3]), ref: series[0], series, refSeries: series });
+    expect(hero.stats.map(s => s.label)).toEqual(['Ultima', 'Media', 'Peggiore']);
+    expect(hero.trend).toBeDefined();
+  });
+
+  it('adapts the info texts to the window', () => {
+    expect(buildHeroInfo(10)[0].text).toContain('tutte le partite tra le ultime 10, compresi');
+    expect(buildHeroInfo(5)[2].text).toBe('è la percentuale di punti puliti della peggiore partita tra le ultime 5.');
+    expect(buildHeroInfo(0)[2].text).toBe('è la percentuale di punti puliti della peggiore partita tra tutte le partite.');
+    expect(buildHeroInfo(10).map(i => i.title)).toEqual(['Punti puliti', 'Frecce', 'Peggiore', 'Perché seguire il Peggiore']);
+  });
+});
+
+describe('KPI info copy', () => {
+  it('has an entry for every row of every card, and no stale entry', () => {
+    for (const view of ['trend', 'match'] as const) {
+      const k = computeWindow([M1, M2, M3]);
+      const series = [M1, M2, M3].map(computeKpis);
+      for (const c of buildCards({ view, k, ref: k, series: view === 'trend' ? series : [], refSeries: series })) {
+        expect(Object.keys(KPI_COPY[c.key].rows).sort(), c.key).toEqual(c.rows.map(r => r.label).sort());
+        expect(KPI_COPY[c.key].main.how.length).toBeGreaterThan(20);
+      }
+    }
+  });
+});
+
+describe('Windows with 1 and 2 matches', () => {
+  const clean = (ms: (typeof M1)[]) => {
+    const series = ms.map(computeKpis);
+    const k = computeWindow(ms);
+    return { k, series, ids: detectPatterns({ k, series: { clean: series.map(s => s.clean.v) } }, 'trend', 'Ale').filter(p => p.kpi === 'clean').map(p => p.id) };
+  };
+
+  it('1 match: no arrow, no clean-points pattern, notes in the singular', () => {
+    const { k, series, ids } = clean([M3]);
+    const hero = buildHero({ view: 'trend', k, ref: k, series, refSeries: series });
+    expect(hero.trend).toBeUndefined();
+    expect(hero.stats.find(s => s.label === 'Peggiore')?.value).toBe(hero.stats.find(s => s.label === 'Ultima')?.value);
+    expect(ids).toEqual([]);
+    expect(card(trend([M3]), 'serve').foot).toBe('0 doppi falli in 1 game al servizio (tie-break esclusi) su 1 partita.');
+  });
+
+  it('2 matches: the clean-points patterns can already fire', () => {
+    // m1 and m2: 4/6 clean, m3: 3/6 clean → worst down from 67% to 50%.
+    const { ids } = clean([M1, M3]);
+    expect(ids).toEqual(expect.arrayContaining(['P01', 'P03']));
+    expect(ids).not.toContain('P02');
+    expect(card(trend([M1, M3]), 'serve').foot).toMatch(/su 2 partite\.$/);
   });
 });

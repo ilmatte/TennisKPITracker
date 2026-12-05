@@ -20,6 +20,8 @@ export interface DetectedPattern {
   evidence: string;
   reading: string;
   work: string;
+  /** Why it fired, with the real thresholds (info tooltip); only for patterns that define it. */
+  why?: string;
   score: number;
 }
 
@@ -75,6 +77,7 @@ export function detectPatterns(input: DetectInput, scope: 'match' | 'trend', pla
       evidence: fillTemplate(pattern.evidence, hit.vars, playerName),
       reading: fillTemplate(pattern.reading, hit.vars, playerName),
       work: fillTemplate(pattern.work, hit.vars, playerName),
+      ...pattern.why ? { why: fillTemplate(pattern.why, hit.vars, playerName) } : {},
       score: pattern.severity * KPI_WEIGHTS[pattern.kpi] * (0.5 + magnitude),
     });
   }

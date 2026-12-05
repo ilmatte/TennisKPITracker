@@ -74,7 +74,7 @@ describe('KPI · Consistenza', () => {
     await seed();
     renderAt('/dashboard');
     expect(await screen.findByText('KPI · CONSISTENZA')).toBeTruthy();
-    expect(await screen.findByText('KPI di Ale su 2 partite · 12 punti. Linea = andamento, fascia = oscillazione.')).toBeTruthy();
+    expect(await screen.findByText('KPI di Ale su 2 partite · 12 punti totali giocati. Linea = andamento, fascia = oscillazione.')).toBeTruthy();
     // 8 clean points out of 12 (not the 62.5% average of 75% and 50%).
     expect(heroValue()).toBe('67%');
     expect(screen.getByRole('button', { name: 'Tutte (2)' })).toBeTruthy();
@@ -84,6 +84,52 @@ describe('KPI · Consistenza', () => {
       'Servizio · Doppio fallo', 'Errore gratuito', 'Tenuta dello scambio', 'Pattern dopo il servizio', 'Score pressure', 'Psicologia',
     ]);
     expect(screen.getByText(/supporto alla lettura dell'allenatore, non una diagnosi/)).toBeTruthy();
+  });
+
+  it('the info icon of "Punti puliti" opens the explanation for the window and closes on a tap outside', async () => {
+    await seed();
+    const user = renderAt('/dashboard');
+    await screen.findByText(/KPI di Ale su 2 partite/);
+    await user.click(screen.getByRole('button', { name: 'Come leggere i punti puliti' }));
+    const info = screen.getByRole('dialog', { name: 'Come leggere i punti puliti' });
+    expect(within(info).getByText(/tutte le partite tra le ultime 10, compresi quelli persi/)).toBeTruthy();
+    expect(within(info).getByText('Perché seguire il Peggiore')).toBeTruthy();
+    await user.click(screen.getByText('Punti senza doppio fallo né errore gratuito'));
+    expect(screen.queryByRole('dialog', { name: 'Come leggere i punti puliti' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Ultime 5' }));
+    await user.click(screen.getByRole('button', { name: 'Come leggere i punti puliti' }));
+    expect(within(screen.getByRole('dialog')).getByText(/peggiore partita tra le ultime 5\./)).toBeTruthy();
+    expect(document.querySelector('#kpi-clean .kc-hero-stats')?.textContent).toMatch(/Peggiore/);
+    expect(document.body.textContent).not.toMatch(/Pavimento/);
+  });
+
+  it('every KPI card has an info icon that opens a scrollable sheet with the reference value and every row', async () => {
+    await seed();
+    const user = renderAt('/dashboard');
+    await screen.findByText(/KPI di Ale su 2 partite/);
+    for (const title of ['Servizio · Doppio fallo', 'Errore gratuito', 'Tenuta dello scambio', 'Pattern dopo il servizio', 'Score pressure', 'Psicologia']) {
+      expect(screen.getByRole('button', { name: `Come si calcola: ${title}` })).toBeTruthy();
+    }
+    await user.click(screen.getByRole('button', { name: 'Come si calcola: Servizio · Doppio fallo' }));
+    const sheet = screen.getByRole('dialog', { name: 'Servizio · Doppio fallo' });
+    expect(within(sheet).getByText(/KPI di riferimento/)).toBeTruthy();
+    expect(within(sheet).getByText(/I game di tie-break non entrano nel denominatore/)).toBeTruthy();
+    expect(within(sheet).getByText('Prime in campo')).toBeTruthy();
+    expect(within(sheet).getByText('Seconda sicura')).toBeTruthy();
+    await user.click(within(sheet).getByRole('button', { name: 'Chiudi' }));
+    expect(screen.queryByRole('dialog', { name: 'Servizio · Doppio fallo' })).toBeNull();
+  });
+
+  it('the header counts matches and points in every window (5 / 10 / all)', async () => {
+    await seed();
+    const user = renderAt('/dashboard');
+    await screen.findByText(/KPI di Ale su 2 partite/);
+    for (const label of ['Ultime 5', 'Tutte (2)', 'Ultime 10']) {
+      await user.click(screen.getByRole('button', { name: label }));
+      expect(screen.getByText('KPI di Ale su 2 partite · 12 punti totali giocati. Linea = andamento, fascia = oscillazione.')).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/Pavimento/);
+    }
   });
 
   it('changing player recomputes every number, closes the cards and is remembered', async () => {
@@ -99,7 +145,7 @@ describe('KPI · Consistenza', () => {
     expect(within(sheet).getByText('Quarta categoria · FITP 4.1 · 2 partite')).toBeTruthy();
     await user.click(within(sheet).getByRole('button', { name: /Bea Verdi/ }));
 
-    expect(await screen.findByText('KPI di Bea su 1 partita · 4 punti. Linea = andamento, fascia = oscillazione.')).toBeTruthy();
+    expect(await screen.findByText('KPI di Bea su 1 partita · 4 punti totali giocati. Linea = andamento, fascia = oscillazione.')).toBeTruthy();
     expect(heroValue()).toBe('100%');
     expect(screen.queryByText(/KPI di Ale/)).toBeNull();
     expect(screen.getAllByRole('button', { name: /^Analisi tecnica/ }).every(button => button.getAttribute('aria-expanded') === 'false')).toBe(true);

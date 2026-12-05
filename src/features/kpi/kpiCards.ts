@@ -1,5 +1,6 @@
 import { freeErrorsPer100, type ConsistencyKpis, type Rate, type SituationStat } from './consistencyKpis';
-import { fmt, fmtSigned } from './format';
+import { fmt, fmtSigned, plural } from './format';
+import { perGameFrequency } from './frequency';
 import type { KpiKey } from './patternCatalog';
 
 /** Content of the KPI · Consistenza cards (design/kpi-consistenza/mockup, KpiConsistenza.dc.html), as plain data: the
@@ -24,15 +25,19 @@ export interface CardRow {
 
 export interface StackSegment { label: string; pct: number; text: string; color: string }
 
+/** Per-match values for the mini chart (trend only); `dec` and `unit` format the labels of its Y scale. */
+export interface SparkModel { values: (number | null)[]; label: string; dec: number; unit: string }
+
 export interface KpiCardModel {
   key: Exclude<KpiKey, 'clean'>;
   num: string;
   name: string;
   mainLabel: string;
   main: string;
+  /** Smaller text after the big number (KPI 1: "ogni 10 game" after "1"). */
+  mainUnit?: string;
   chip: { text: string; tone: Tone };
-  /** Per-match values for the mini chart (trend only). */
-  spark?: { values: (number | null)[]; label: string };
+  spark?: SparkModel;
   stack?: StackSegment[];
   rows: CardRow[];
   foot: string;
@@ -40,9 +45,41 @@ export interface KpiCardModel {
 
 export interface HeroModel {
   value: string;
-  spark?: { values: (number | null)[]; label: string };
+  /** Trend: how the last match moved the value of the window (↑ / ↓ / =). */
+  trend?: { symbol: '↑' | '↓' | '='; tone: Tone; label: string };
+  spark?: SparkModel;
   delta?: { text: string; tone: Tone };
   stats: { label: string; value: string }[];
+}
+
+/** Gap (percentage points) of the last match from the value of the window for the ↑ / ↓ indicator. */
+export const HERO_TREND_STEP = 1;
+
+/** ↑ when the last match is at least HERO_TREND_STEP points above the value of the window, ↓ at least that much
+ *  below, = otherwise. With a single match in the window there is nothing to compare (the last match IS the window),
+ *  so no indicator: an "=" would claim a stability that has not been measured. */
+export function heroTrend(last: number | null | undefined, agg: number | null | undefined, matches: number): HeroModel['trend'] {
+  if (matches < 2 || last == null || agg == null) return undefined;
+  const d = last - agg;
+  if (d >= HERO_TREND_STEP) return { symbol: '↑', tone: 'good', label: 'Ultima partita sopra il valore complessivo' };
+  if (d <= -HERO_TREND_STEP) return { symbol: '↓', tone: 'bad', label: 'Ultima partita sotto il valore complessivo' };
+  return { symbol: '=', tone: 'neutral', label: 'Ultima partita in linea con il valore complessivo' };
+}
+
+/** Window of the trend: 5 / 10 most recent matches, 0 = all. */
+export type HeroWindow = 5 | 10 | 0;
+
+/** Contents of the info tooltip of the "Punti puliti" card (trend), for the selected window. */
+export function buildHeroInfo(window: HeroWindow): { title: string; text: string }[] {
+  const scope = window ? `tra le ultime ${window}` : 'tra tutte le partite';
+  const step = fmt(HERO_TREND_STEP);
+  const unit = HERO_TREND_STEP === 1 ? 'punto percentuale' : 'punti percentuali';
+  return [
+    { title: 'Punti puliti', text: `la percentuale si calcola sommando tutti i punti di tutte le partite ${scope}, compresi quelli persi.` },
+    { title: 'Frecce', text: `indicano l’impatto dell’ultima partita sul numero totale. ↑ = l’ultima partita è andata almeno ${step} ${unit} sopra il valore complessivo; ↓ = almeno ${step} ${HERO_TREND_STEP === 1 ? 'punto' : 'punti'} sotto; = = in linea.` },
+    { title: 'Peggiore', text: `è la percentuale di punti puliti della peggiore partita ${scope}.` },
+    { title: 'Perché seguire il Peggiore', text: 'il numero grande (calcolato su tutti i punti) e la «Media» (media delle percentuali delle singole partite) possono differire di poco, perché nell’aggregato le partite con più punti pesano di più. Il numero da seguire per il progetto è il Peggiore: la consistenza migliora quando anche le giornate no diventano meno negative, quindi il Peggiore deve salire anche se la media resta ferma.' },
+  ];
 }
 
 /** Green when the change goes in the good direction for the KPI, red otherwise, grey under `eps`. */
@@ -78,7 +115,10 @@ interface Definition {
   stack?: (k: ConsistencyKpis) => { label: string; v: number; color: string }[];
   /** `one`: rows of a single match while the view is the trend (chains and max lost of that match, not of the window). */
   rows: (k: ConsistencyKpis, ref: ConsistencyKpis, one?: boolean) => BuiltRow[];
-  foot: (k: ConsistencyKpis) => string;
+  /** `games(has)`: the matches of the window with data for the KPI ("3 partite"), null for a single match. */
+  foot: (k: ConsistencyKpis, games: (has: (m: ConsistencyKpis) => boolean) => string | null) => string;
+  /** Big number as a frequency (KPI 1). */
+  frequency?: boolean;
 }
 
 export interface CardsInput {
@@ -98,11 +138,12 @@ export function buildHero({ view, k, ref, series, refSeries }: CardsInput): Hero
     const clean = series.map(m => m.clean.v);
     return {
       value: `${fmt(k.clean.v)}%`,
-      spark: { values: clean, label: `Andamento punti puliti nelle ultime ${clean.length} partite` },
+      trend: heroTrend(clean.at(-1), k.clean.v, clean.length),
+      spark: { values: clean, label: `Andamento punti puliti nelle ultime ${clean.length} partite`, dec: 0, unit: '%' },
       stats: [
         { label: 'Ultima', value: `${fmt(clean.at(-1))}%` },
         { label: 'Media', value: `${fmt(avg(clean))}%` },
-        { label: 'Pavimento', value: `${fmt(worst(clean, true))}%` },
+        { label: 'Peggiore', value: `${fmt(worst(clean, true))}%` },
       ],
     };
   }
@@ -147,17 +188,22 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
     ({ ...r, bar: { pct: Math.max(2, Math.min(100, v || 0)), color } });
   const situation = (label: string, o: SituationStat, ro: SituationStat) =>
     withDelta(row(label, `(${o.n}) punti`, o.n ? `${fmt(o.v)}%` : '–'), o.n ? o.v : null, ro.n ? ro.v : null, true, 0, 2);
+  /** Trend: matches of the window with data for the KPI, "3 partite" (the matches that really count, not all the
+   *  selected ones). Single match: null, the note is about that match. */
+  const games = (has: (m: ConsistencyKpis) => boolean) => isTrend ? plural(series.filter(has).length, 'partita', 'partite') : null;
+  /** " su 3 partite" / ", in 3 partite"; empty for a single match. */
+  const on = (text: string | null, prep: string) => text ? `${prep.startsWith(',') ? '' : ' '}${prep} ${text}` : '';
   const RED = '#C9353B';
   const GREEN = '#2F8F3E';
 
   const defs: Definition[] = [
     { key: 'serve', num: '1', name: 'Servizio · Doppio fallo', mainLabel: 'Doppi falli per game di servizio',
-      val: k => k.serve.dfGame, dec: 2, unit: '', higherBetter: false, eps: 0.05,
+      val: k => k.serve.dfGame, dec: 2, unit: '', higherBetter: false, eps: 0.05, frequency: true,
       rows: (k, R) => [
-        withDelta(row('Prime in campo', `${nText(k.serve.first)} punti al servizio`, pctText(k.serve.first)), k.serve.first.v, R.serve.first.v, true),
-        withDelta(row('Seconda sicura', `${nText(k.serve.second)} seconde giocate`, pctText(k.serve.second)), k.serve.second.v, R.serve.second.v, true),
+        withDelta(row('Prime in campo', `su ${plural(k.serve.first.n, 'punto', 'punti')} al servizio`, pctText(k.serve.first)), k.serve.first.v, R.serve.first.v, true),
+        withDelta(row('Seconda sicura', `su ${plural(k.serve.second.n, 'seconda giocata', 'seconde giocate')}`, pctText(k.serve.second)), k.serve.second.v, R.serve.second.v, true),
       ],
-      foot: k => `${k.serve.dfN} doppi falli in ${k.serve.svcGames} game al servizio (tie-break esclusi).` },
+      foot: (k, g) => `${plural(k.serve.dfN, 'doppio fallo', 'doppi falli')} in ${k.serve.svcGames} game al servizio (tie-break esclusi)${on(g(m => m.serve.svcGames > 0), 'su')}.` },
     { key: 'errors', num: '2', name: 'Errore gratuito', mainLabel: 'Errori gratuiti ogni 100 punti',
       val: freeErrorsPer100, dec: 1, unit: '', higherBetter: false, eps: 0.5,
       rows: (k, R) => {
@@ -171,8 +217,8 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
           withDelta(row('Punti giocati in difesa', `(${k.errors.dif.n}) punti`, pctText(k.errors.dif)), k.errors.dif.v, R.errors.dif.v, false),
         ];
       },
-      foot: k => 'Tasso = errori gratuiti ÷ punti della fase (doppi falli esclusi). Attacco e difesa vengono dai chip facoltativi sull’esito.'
-        + (k.nCtx < k.n ? ` Contesto registrato su ${k.nCtx} punti su ${k.n}.` : '') },
+      foot: (k, g) => 'Tasso = errori gratuiti ÷ punti della fase (doppi falli esclusi). Attacco e difesa vengono dai chip facoltativi sull’esito.'
+        + (k.nCtx < k.n ? ` Contesto registrato su ${k.nCtx} punti su ${k.n}${on(g(m => m.nCtx > 0), 'in')}.` : '') },
     { key: 'hold', num: '3', name: 'Tenuta dello scambio', mainLabel: 'Punti vinti negli scambi lunghi (9+)',
       val: k => k.hold.long.v, dec: 0, unit: '%', higherBetter: true, eps: 1,
       rows: (k, R) => [
@@ -180,7 +226,7 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
         withBar(withDelta(row('Risposte in campo', `${nText(k.hold.retIn)} punti in risposta`, pctText(k.hold.retIn)), k.hold.retIn.v, R.hold.retIn.v, true), k.hold.retIn.v, GREEN),
         withBar(withDelta(row('Resa dell’attacco', `${nText(k.hold.attWin)} attacchi`, pctText(k.hold.attWin)), k.hold.attWin.v, R.hold.attWin.v, true), k.hold.attWin.v, GREEN),
       ],
-      foot: k => `Calcolato su ${k.hold.long.n} scambi da 9 colpi in su.` },
+      foot: (k, g) => `Calcolato su ${plural(k.hold.long.n, 'scambio', 'scambi')} da 9 colpi in su${on(g(m => m.hold.long.n > 0), ', giocati in')}.` },
     { key: 'plus1', num: '4', name: 'Pattern dopo il servizio', mainLabel: 'Punti vinti entro servizio +1',
       val: k => k.plus1.all.within, dec: 0, unit: '%', higherBetter: true, eps: 1,
       stack: k => {
@@ -199,7 +245,7 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
         withDelta(row('Con la seconda', `(${k.plus1.second.n}) punti`, k.plus1.second.n ? `${fmt(k.plus1.second.within)}%` : '–'), k.plus1.second.within, R.plus1.second.within, true),
         withDelta(row('Errori al +1', 'punti persi al 3° colpo con errore gratuito', k.plus1.all.n ? `${fmt(k.plus1.all.err3)}%` : '–'), k.plus1.all.err3, R.plus1.all.err3, false),
       ],
-      foot: k => `Su ${k.plus1.all.n} punti al servizio, doppi falli esclusi (sono nel KPI 1).` },
+      foot: (k, g) => `Su ${plural(k.plus1.all.n, 'punto', 'punti')} al servizio${on(g(m => m.plus1.all.n > 0), 'in')}, doppi falli esclusi (sono nel KPI 1).` },
     { key: 'press', num: '5', name: 'Score pressure', mainLabel: 'Punti vinti sotto pressione vs punti normali',
       val: k => k.press.d.won, dec: 0, unit: ' pt', higherBetter: true, eps: 1, signed: true,
       rows: (k, R) => {
@@ -216,7 +262,7 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
           situation('Tie-break · punti vinti', k.press.sit.tb, R.press.sit.tb),
         ];
       },
-      foot: k => `Pressione: ${k.press.p.n} punti (30-30, parità, palla break, tie-break). Base: ${k.press.base.n} punti. I valori del servizio qui sono solo scarti: i livelli assoluti sono nel KPI 1.` },
+      foot: (k, g) => `Pressione: ${plural(k.press.p.n, 'punto', 'punti')}${on(g(m => m.press.p.n > 0), 'in')} (30-30, parità, palla break, tie-break). Base: ${plural(k.press.base.n, 'punto', 'punti')}${on(g(m => m.press.base.n > 0), 'in')}. I valori del servizio qui sono solo scarti: i livelli assoluti sono nel KPI 1.` },
     { key: 'psych', num: '6', name: 'Psicologia', mainLabel: 'Punti puliti subito dopo un errore',
       val: k => k.psych.after.v, dec: 0, unit: '%', higherBetter: true, eps: 1,
       rows: (k, R, one) => {
@@ -233,19 +279,22 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
           nv(row('Max punti persi di fila', isTrend ? 'record nel periodo' : 'in questa partita', maxLost == null ? '–' : String(maxLost)), maxLost, false, 1),
         ];
       },
-      foot: k => `Calcolato su ${k.psych.after.n} punti giocati subito dopo un doppio fallo o un errore gratuito.` },
+      foot: (k, g) => `Calcolato su ${plural(k.psych.after.n, 'punto giocato', 'punti giocati')} subito dopo un doppio fallo o un errore gratuito${on(g(m => m.psych.after.n > 0), ', in')}.` },
   ];
 
   return defs.map(d => {
     const cur = d.val(K);
-    const show = (v: number | null | undefined) => v == null ? '–' : `${d.signed ? fmtSigned(v, d.dec) : fmt(v, d.dec)}${d.unit}`;
+    const show = (v: number | null | undefined) => d.frequency ? perGameFrequency(v)?.text ?? '–'
+      : v == null ? '–' : `${d.signed ? fmtSigned(v, d.dec) : fmt(v, d.dec)}${d.unit}`;
     let chip: KpiCardModel['chip'];
     let spark: KpiCardModel['spark'];
     if (isTrend) {
       const values = series.map(d.val);
       const last = values.at(-1);
-      chip = { text: `ultima ${show(last)}`, tone: tone(last != null && cur != null ? last - cur : null, d.higherBetter, d.eps) };
-      spark = { values, label: `Andamento di ${d.mainLabel.toLowerCase()} nelle ultime ${values.length} partite` };
+      // Inside the chip the text starts lowercase ("ultima meno di 1 ogni 10 game", "ultima nessuno").
+      const lastText = show(last);
+      chip = { text: `ultima ${d.frequency ? lastText.charAt(0).toLowerCase() + lastText.slice(1) : lastText}`, tone: tone(last != null && cur != null ? last - cur : null, d.higherBetter, d.eps) };
+      spark = { values, label: `Andamento di ${d.mainLabel.toLowerCase()} nelle ultime ${values.length} partite`, dec: d.dec, unit: d.unit.trim() };
     } else {
       const ref = d.val(REF);
       const delta = cur == null || ref == null ? null : cur - ref;
@@ -262,9 +311,11 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
       });
     }
     const stack = d.stack?.(K).map(s => ({ label: s.label, pct: Math.max(0, s.v), text: `${fmt(s.v)}%`, color: s.color }));
+    const freq = d.frequency ? perGameFrequency(cur) : null;
     return {
-      key: d.key, num: d.num, name: d.name, mainLabel: d.mainLabel, main: show(cur), chip, spark, stack,
-      rows: rows.map(({ num: _num, hb: _hb, eps: _eps, ...r }) => r), foot: d.foot(K),
+      key: d.key, num: d.num, name: d.name, mainLabel: d.mainLabel, main: freq ? freq.count ?? '' : show(cur),
+      ...freq?.rest ? { mainUnit: freq.rest } : {}, chip, spark, stack,
+      rows: rows.map(({ num: _num, hb: _hb, eps: _eps, ...r }) => r), foot: d.foot(K, games),
     };
   });
 }

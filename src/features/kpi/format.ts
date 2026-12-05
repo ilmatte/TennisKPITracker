@@ -16,3 +16,6 @@ export function fmtSigned(value: number | null | undefined, decimals = 0): strin
   const abs = Math.round(Math.abs(value) * scale) / scale;
   return (abs === 0 ? '±' : value > 0 ? '+' : '−') + fmt(abs, decimals);
 }
+
+/** "1 partita" / "3 partite" and the like. */
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

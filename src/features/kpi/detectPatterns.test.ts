@@ -36,8 +36,9 @@ type Mutation = (k: ConsistencyKpis, s: PatternSeries) => void;
 interface Case { id: string; scope: 'match' | 'trend'; fire: Mutation; lowSample?: Mutation }
 
 const CASES: Case[] = [
-  { id: 'P01', scope: 'trend', fire: (_, s) => { s.clean = [70, 80, 90, 85]; }, lowSample: (_, s) => { s.clean = [70, 90, 80]; } },
-  { id: 'P02', scope: 'trend', fire: (_, s) => { s.clean = [70, 80, 75, 78, 79, 80]; }, lowSample: (_, s) => { s.clean = [70, 80, 75, 78, 79]; } },
+  { id: 'P01', scope: 'trend', fire: (_, s) => { s.clean = [70, 80]; }, lowSample: (_, s) => { s.clean = [70]; } },
+  { id: 'P02', scope: 'trend', fire: (_, s) => { s.clean = [76, 80]; }, lowSample: (_, s) => { s.clean = [80]; } },
+  { id: 'P03', scope: 'trend', fire: (_, s) => { s.clean = [84, 80]; }, lowSample: (_, s) => { s.clean = [80]; } },
   { id: 'S01', scope: 'match', fire: k => { k.serve.dfGame = 0.8; }, lowSample: k => { k.serve.dfGame = 0.8; k.serve.svcGames = 4; } },
   { id: 'S02', scope: 'trend', fire: (_, s) => { s.first = [55, 55, 62, 62]; s.dfGame = [0.2, 0.2, 0.4, 0.4]; },
     lowSample: (_, s) => { s.first = [55, 62, 62]; s.dfGame = [0.2, 0.4, 0.4]; } },
@@ -96,6 +97,31 @@ describe('detectPatterns', () => {
     expect(run(floor, 'trend').map(p => p.id)).toEqual(expect.arrayContaining(['P01', 'P02']));
     expect(run(floor, 'match').map(p => p.id)).not.toContain('P01');
     expect(run(floor, 'match').map(p => p.id)).not.toContain('P02');
+  });
+
+  it('P02 and P03 mirror each other and are never active together', () => {
+    const shifts = [[70, 80, 75, 78, 79, 80], [80, 79, 78, 75, 70, 72], [84, 80], [80, 84], [80, 81, 82, 83]];
+    for (const clean of shifts) {
+      const ids = run((_, s) => { s.clean = clean; }, 'trend').map(p => p.id);
+      expect(ids.includes('P02') && ids.includes('P03'), clean.join(',')).toBe(false);
+    }
+    // Worst of the older half 80, of the recent half 76: down by 4.
+    const down = run((_, s) => { s.clean = [80, 82, 76, 85]; }, 'trend').find(p => p.id === 'P03')!;
+    expect(down).toMatchObject({ polarity: 'neg', group: 'cleanFloor', title: 'Il peggiore si abbassa' });
+    expect(down.evidence).toBe('La partita peggiore è passata da 80% a 76% di punti puliti.');
+    expect(down.why).toBe('Rilevato perché il Peggiore è sceso da 80% (le 2 partite più vecchie) a 76% (le 2 partite più recenti): −4 punti, almeno 3 richiesti (servono almeno 2 partite).');
+    // A change under 3 points fires neither.
+    expect(run((_, s) => { s.clean = [80, 78]; }, 'trend').map(p => p.id)).not.toContain('P03');
+    const up = run((_, s) => { s.clean = [76, 80, 81]; }, 'trend').find(p => p.id === 'P02')!;
+    expect(up.title).toBe('Il peggiore si alza');
+    expect(up.why).toBe('Rilevato perché il Peggiore è salito da 76% (la partita più vecchia) a 80% (le 2 partite più recenti): +4 punti, almeno 3 richiesti (servono almeno 2 partite).');
+  });
+
+  it('explains P01 with the threshold of the player', () => {
+    const t = { ...KPI_THRESHOLDS, cleanRange: 12 };
+    const hit = detectPatterns({ k: neutral().k, series: { clean: [70, 85, 80], first: [], dfGame: [] }, t }, 'trend', 'Marco')
+      .find(p => p.id === 'P01')!;
+    expect(hit.why).toBe('Rilevato perché sulle 3 partite della finestra i punti puliti vanno da 70% a 85%: 15 punti di differenza, almeno 12 richiesti (servono almeno 2 partite).');
   });
 
   it('keeps only the best pattern of a group (R01 / R02 / R05 under pressure)', () => {
