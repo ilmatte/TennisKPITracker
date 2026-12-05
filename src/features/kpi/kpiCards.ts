@@ -6,6 +6,10 @@ import type { KpiKey } from './patternCatalog';
  *  screen only renders it. Trend view: value of the window, "ultima X" chip and per-match series. Single match: value of
  *  the match and its gap from the average of the player's last 10 matches, on the card and on every row. */
 
+/** A row while it is built: besides the text, its raw value, the good direction (null: none) and the grey threshold,
+ *  used by the trend view to colour the "ultima X" chip. Stripped before the row reaches the screen. */
+type BuiltRow = CardRow & { num?: number | null; hb?: boolean | null; eps?: number };
+
 export type Tone = 'good' | 'bad' | 'neutral';
 
 export interface CardRow {
@@ -13,7 +17,8 @@ export interface CardRow {
   /** Sample and description, e.g. "(732) punti al servizio". */
   sub: string;
   value: string;
-  delta?: { text: string; tone: Tone };
+  /** Single match: gap "vs media". Trend: "ultima X" chip, the row computed on the last match of the window. */
+  delta?: { text: string; tone: Tone; ariaLabel?: string };
   bar?: { pct: number; color: string };
 }
 
@@ -71,7 +76,8 @@ interface Definition {
   eps: number;
   signed?: boolean;
   stack?: (k: ConsistencyKpis) => { label: string; v: number; color: string }[];
-  rows: (k: ConsistencyKpis, ref: ConsistencyKpis) => CardRow[];
+  /** `one`: rows of a single match while the view is the trend (chains and max lost of that match, not of the window). */
+  rows: (k: ConsistencyKpis, ref: ConsistencyKpis, one?: boolean) => BuiltRow[];
   foot: (k: ConsistencyKpis) => string;
 }
 
@@ -113,16 +119,31 @@ export function buildHero({ view, k, ref, series, refSeries }: CardsInput): Hero
   };
 }
 
+const TONE_WORDS: Record<Tone, string> = { good: 'meglio del periodo', bad: 'peggio del periodo', neutral: 'in linea con il periodo' };
+
+/** "ultima X" chip of a trend row: the row on the last match vs the row on the window, with the row's direction and
+ *  threshold. Grey when either value is missing or the row has no better direction. */
+function lastChip(agg: BuiltRow, last: BuiltRow): NonNullable<CardRow['delta']> {
+  const missing = last.num == null || last.value === '–';
+  const text = `ultima ${missing ? '–' : last.value}`;
+  if (missing) return { text, tone: 'neutral', ariaLabel: 'Ultima partita: dato non disponibile' };
+  const comparable = agg.num != null && agg.value !== '–' && agg.hb != null;
+  const t = comparable ? tone(last.num! - agg.num!, agg.hb!, agg.eps) : 'neutral';
+  return { text, tone: t, ariaLabel: `Ultima partita: ${last.value}${comparable ? `, ${TONE_WORDS[t]}` : ''}` };
+}
+
 export function buildCards(input: CardsInput): KpiCardModel[] {
   const { view, k: K, ref: REF, series } = input;
   const isTrend = view === 'trend';
-  const row = (label: string, sub: string, value: string): CardRow => ({ label, sub, value });
-  const withDelta = (r: CardRow, cur: number | null | undefined, ref: number | null | undefined, higherBetter: boolean, dec = 0, eps = 0.5): CardRow => {
-    if (isTrend || cur == null || ref == null) return r;
+  const row = (label: string, sub: string, value: string): BuiltRow => ({ label, sub, value });
+  const nv = (r: BuiltRow, num: number | null | undefined, hb: boolean | null, eps = 0.5): BuiltRow => ({ ...r, num: num ?? null, hb, eps });
+  const withDelta = (r: BuiltRow, cur: number | null | undefined, ref: number | null | undefined, higherBetter: boolean, dec = 0, eps = 0.5): BuiltRow => {
+    const out = nv(r, cur, higherBetter, eps);
+    if (isTrend || cur == null || ref == null) return out;
     const d = cur - ref;
-    return { ...r, delta: { text: fmtSigned(d, dec), tone: tone(d, higherBetter, eps) } };
+    return { ...out, delta: { text: fmtSigned(d, dec), tone: tone(d, higherBetter, eps) } };
   };
-  const withBar = (r: CardRow, v: number | null | undefined, color: string): CardRow =>
+  const withBar = (r: BuiltRow, v: number | null | undefined, color: string): BuiltRow =>
     ({ ...r, bar: { pct: Math.max(2, Math.min(100, v || 0)), color } });
   const situation = (label: string, o: SituationStat, ro: SituationStat) =>
     withDelta(row(label, `(${o.n}) punti`, o.n ? `${fmt(o.v)}%` : '–'), o.n ? o.v : null, ro.n ? ro.v : null, true, 0, 2);
@@ -184,10 +205,10 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
       rows: (k, R) => {
         const d = k.press.d;
         return [
-          row('Prime in campo', 'scarto pressione − base', d.first == null ? '–' : `${fmtSigned(d.first)} pt`),
-          row('Doppi falli ogni 100 servizi', 'scarto pressione − base', fmtSigned(d.df)),
-          row('Errori gratuiti ogni 100 punti', 'scarto pressione − base', fmtSigned(d.ue)),
-          row('Lunghezza media dello scambio', 'scarto pressione − base', d.len == null ? '–' : `${fmtSigned(d.len, 1)} colpi`),
+          nv(row('Prime in campo', 'scarto pressione − base', d.first == null ? '–' : `${fmtSigned(d.first)} pt`), d.first, true, 1),
+          nv(row('Doppi falli ogni 100 servizi', 'scarto pressione − base', fmtSigned(d.df)), d.df, false, 1),
+          nv(row('Errori gratuiti ogni 100 punti', 'scarto pressione − base', fmtSigned(d.ue)), d.ue, false, 1),
+          nv(row('Lunghezza media dello scambio', 'scarto pressione − base', d.len == null ? '–' : `${fmtSigned(d.len, 1)} colpi`), d.len, null),
           situation('A 30-30', k.press.sit.s3030, R.press.sit.s3030),
           situation('Parità / punto decisivo', k.press.sit.deuce, R.press.sit.deuce),
           situation('Palle break salvate', k.press.sit.bpC, R.press.sit.bpC),
@@ -198,16 +219,18 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
       foot: k => `Pressione: ${k.press.p.n} punti (30-30, parità, palla break, tie-break). Base: ${k.press.base.n} punti. I valori del servizio qui sono solo scarti: i livelli assoluti sono nel KPI 1.` },
     { key: 'psych', num: '6', name: 'Psicologia', mainLabel: 'Punti puliti subito dopo un errore',
       val: k => k.psych.after.v, dec: 0, unit: '%', higherBetter: true, eps: 1,
-      rows: (k, R) => {
+      rows: (k, R, one) => {
         const y = k.psych;
         const yr = R.psych;
-        const chains = isTrend ? (series.length ? `${fmt(series.reduce((s, m) => s + m.psych.chains, 0) / series.length, 1)} a partita` : '–') : String(y.chains);
-        const maxLost = isTrend ? (series.length ? String(Math.max(...series.map(m => m.psych.maxLost))) : '–') : String(y.maxLost);
+        // Trend: average chains per match and record of the window; a single match (or `one`): its own numbers.
+        const agg = isTrend && !one;
+        const chains = agg ? (series.length ? series.reduce((s, m) => s + m.psych.chains, 0) / series.length : null) : y.chains;
+        const maxLost = agg ? (series.length ? Math.max(...series.map(m => m.psych.maxLost)) : null) : y.maxLost;
         return [
           withDelta(row('Indice di reset', '1 = l’errore non lo condiziona', fmt(y.reset, 2)), y.reset, yr.reset, true, 2, 0.02),
-          row('Errori a catena', '2 o più errori di fila', chains),
+          nv(row('Errori a catena', '2 o più errori di fila', chains == null ? '–' : agg ? `${fmt(chains, 1)} a partita` : String(chains)), chains, false, agg ? 0.2 : 1),
           withDelta(row('Game dopo un break subito', `(${y.afterBreak.n}) punti · punti puliti`, y.afterBreak.n ? `${fmt(y.afterBreak.v)}%` : '–'), y.afterBreak.v, yr.afterBreak.v, true),
-          row('Max punti persi di fila', isTrend ? 'record nel periodo' : 'in questa partita', maxLost),
+          nv(row('Max punti persi di fila', isTrend ? 'record nel periodo' : 'in questa partita', maxLost == null ? '–' : String(maxLost)), maxLost, false, 1),
         ];
       },
       foot: k => `Calcolato su ${k.psych.after.n} punti giocati subito dopo un doppio fallo o un errore gratuito.` },
@@ -228,10 +251,20 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
       const delta = cur == null || ref == null ? null : cur - ref;
       chip = { text: `${fmtSigned(delta, d.dec)} vs media`, tone: tone(delta, d.higherBetter, d.eps) };
     }
+    let rows = d.rows(K, REF);
+    const lastK = series.at(-1);
+    if (isTrend && lastK) {
+      // Same rows on the last match of the window, paired by position.
+      const lastRows = d.rows(lastK, REF, true);
+      rows = rows.map((r, i) => {
+        const l = lastRows[i];
+        return l ? { ...r, delta: lastChip(r, l) } : r;
+      });
+    }
     const stack = d.stack?.(K).map(s => ({ label: s.label, pct: Math.max(0, s.v), text: `${fmt(s.v)}%`, color: s.color }));
     return {
       key: d.key, num: d.num, name: d.name, mainLabel: d.mainLabel, main: show(cur), chip, spark, stack,
-      rows: d.rows(K, REF), foot: d.foot(K),
+      rows: rows.map(({ num: _num, hb: _hb, eps: _eps, ...r }) => r), foot: d.foot(K),
     };
   });
 }

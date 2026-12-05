@@ -1,0 +1,325 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`KPI cards · single match (unchanged) > rows keep the "vs media" gap where they had it and no chip elsewhere 1`] = `
+[
+  {
+    "chip": {
+      "text": "±0 vs media",
+      "tone": "neutral",
+    },
+    "foot": "0 doppi falli in 1 game al servizio (tie-break esclusi).",
+    "key": "serve",
+    "main": "0",
+    "mainLabel": "Doppi falli per game di servizio",
+    "name": "Servizio · Doppio fallo",
+    "num": "1",
+    "rows": [
+      {
+        "delta": {
+          "text": "−22",
+          "tone": "bad",
+        },
+        "label": "Prime in campo",
+        "sub": "(6) punti al servizio",
+        "value": "67%",
+      },
+      {
+        "delta": {
+          "text": "±0",
+          "tone": "neutral",
+        },
+        "label": "Seconda sicura",
+        "sub": "(2) seconde giocate",
+        "value": "100%",
+      },
+    ],
+    "spark": undefined,
+    "stack": undefined,
+  },
+  {
+    "chip": {
+      "text": "+11,1 vs media",
+      "tone": "bad",
+    },
+    "foot": "Tasso = errori gratuiti ÷ punti della fase (doppi falli esclusi). Attacco e difesa vengono dai chip facoltativi sull’esito. Contesto registrato su 0 punti su 6.",
+    "key": "errors",
+    "main": "50",
+    "mainLabel": "Errori gratuiti ogni 100 punti",
+    "name": "Errore gratuito",
+    "num": "2",
+    "rows": [
+      {
+        "bar": {
+          "color": "#C9353B",
+          "pct": 2,
+        },
+        "delta": {
+          "text": "−57",
+          "tone": "good",
+        },
+        "label": "Primi 4 colpi",
+        "sub": "(3) punti · risposta e +1",
+        "value": "0%",
+      },
+      {
+        "bar": {
+          "color": "#C9353B",
+          "pct": 100,
+        },
+        "delta": {
+          "text": "+70",
+          "tone": "bad",
+        },
+        "label": "Costruzione · 5–8 colpi",
+        "sub": "(3) punti",
+        "value": "100%",
+      },
+      {
+        "bar": {
+          "color": "#C9353B",
+          "pct": 2,
+        },
+        "label": "Rally · 9+ colpi",
+        "sub": "(0) punti",
+        "value": "–",
+      },
+      {
+        "label": "Errore in attacco",
+        "sub": "(0) attacchi",
+        "value": "–",
+      },
+      {
+        "label": "Punti giocati in difesa",
+        "sub": "(0) punti",
+        "value": "–",
+      },
+    ],
+    "spark": undefined,
+    "stack": undefined,
+  },
+  {
+    "chip": {
+      "text": "– vs media",
+      "tone": "neutral",
+    },
+    "foot": "Calcolato su 0 scambi da 9 colpi in su.",
+    "key": "hold",
+    "main": "–",
+    "mainLabel": "Punti vinti negli scambi lunghi (9+)",
+    "name": "Tenuta dello scambio",
+    "num": "3",
+    "rows": [
+      {
+        "bar": {
+          "color": "#2F8F3E",
+          "pct": 2,
+        },
+        "delta": {
+          "text": "−70",
+          "tone": "bad",
+        },
+        "label": "Vinti in costruzione · 5–8",
+        "sub": "(3) punti",
+        "value": "0%",
+      },
+      {
+        "bar": {
+          "color": "#2F8F3E",
+          "pct": 2,
+        },
+        "label": "Risposte in campo",
+        "sub": "(0) punti in risposta",
+        "value": "–",
+      },
+      {
+        "bar": {
+          "color": "#2F8F3E",
+          "pct": 2,
+        },
+        "label": "Resa dell’attacco",
+        "sub": "(0) attacchi",
+        "value": "–",
+      },
+    ],
+    "spark": undefined,
+    "stack": undefined,
+  },
+  {
+    "chip": {
+      "text": "+22 vs media",
+      "tone": "good",
+    },
+    "foot": "Su 6 punti al servizio, doppi falli esclusi (sono nel KPI 1).",
+    "key": "plus1",
+    "main": "33%",
+    "mainLabel": "Punti vinti entro servizio +1",
+    "name": "Pattern dopo il servizio",
+    "num": "4",
+    "rows": [
+      {
+        "delta": {
+          "text": "+19",
+          "tone": "good",
+        },
+        "label": "Con la prima",
+        "sub": "(4) punti",
+        "value": "25%",
+      },
+      {
+        "delta": {
+          "text": "±0",
+          "tone": "neutral",
+        },
+        "label": "Con la seconda",
+        "sub": "(2) punti",
+        "value": "50%",
+      },
+      {
+        "delta": {
+          "text": "±0",
+          "tone": "neutral",
+        },
+        "label": "Errori al +1",
+        "sub": "punti persi al 3° colpo con errore gratuito",
+        "value": "0%",
+      },
+    ],
+    "spark": undefined,
+    "stack": [
+      {
+        "color": "#0B2A5B",
+        "label": "Ace o non risposto",
+        "pct": 33.333333333333336,
+        "text": "33%",
+      },
+      {
+        "color": "#2F8F3E",
+        "label": "Vinto al +1",
+        "pct": 0,
+        "text": "0%",
+      },
+      {
+        "color": "#E2554F",
+        "label": "Errore al +1",
+        "pct": 0,
+        "text": "0%",
+      },
+      {
+        "color": "#C9D4E6",
+        "label": "Lo scambio continua",
+        "pct": 66.66666666666667,
+        "text": "67%",
+      },
+    ],
+  },
+  {
+    "chip": {
+      "text": "−18 vs media",
+      "tone": "bad",
+    },
+    "foot": "Pressione: 2 punti (30-30, parità, palla break, tie-break). Base: 4 punti. I valori del servizio qui sono solo scarti: i livelli assoluti sono nel KPI 1.",
+    "key": "press",
+    "main": "±0 pt",
+    "mainLabel": "Punti vinti sotto pressione vs punti normali",
+    "name": "Score pressure",
+    "num": "5",
+    "rows": [
+      {
+        "label": "Prime in campo",
+        "sub": "scarto pressione − base",
+        "value": "−25 pt",
+      },
+      {
+        "label": "Doppi falli ogni 100 servizi",
+        "sub": "scarto pressione − base",
+        "value": "±0",
+      },
+      {
+        "label": "Errori gratuiti ogni 100 punti",
+        "sub": "scarto pressione − base",
+        "value": "±0",
+      },
+      {
+        "label": "Lunghezza media dello scambio",
+        "sub": "scarto pressione − base",
+        "value": "+1,5 colpi",
+      },
+      {
+        "delta": {
+          "text": "−67",
+          "tone": "bad",
+        },
+        "label": "A 30-30",
+        "sub": "(1) punti",
+        "value": "0%",
+      },
+      {
+        "label": "Parità / punto decisivo",
+        "sub": "(0) punti",
+        "value": "–",
+      },
+      {
+        "delta": {
+          "text": "±0",
+          "tone": "neutral",
+        },
+        "label": "Palle break salvate",
+        "sub": "(1) punti",
+        "value": "100%",
+      },
+      {
+        "label": "Palle break trasformate",
+        "sub": "(0) punti",
+        "value": "–",
+      },
+      {
+        "label": "Tie-break · punti vinti",
+        "sub": "(0) punti",
+        "value": "–",
+      },
+    ],
+    "spark": undefined,
+    "stack": undefined,
+  },
+  {
+    "chip": {
+      "text": "−24 vs media",
+      "tone": "bad",
+    },
+    "foot": "Calcolato su 3 punti giocati subito dopo un doppio fallo o un errore gratuito.",
+    "key": "psych",
+    "main": "33%",
+    "mainLabel": "Punti puliti subito dopo un errore",
+    "name": "Psicologia",
+    "num": "6",
+    "rows": [
+      {
+        "delta": {
+          "text": "−0,27",
+          "tone": "bad",
+        },
+        "label": "Indice di reset",
+        "sub": "1 = l’errore non lo condiziona",
+        "value": "0,67",
+      },
+      {
+        "label": "Errori a catena",
+        "sub": "2 o più errori di fila",
+        "value": "1",
+      },
+      {
+        "label": "Game dopo un break subito",
+        "sub": "(0) punti · punti puliti",
+        "value": "–",
+      },
+      {
+        "label": "Max punti persi di fila",
+        "sub": "in questa partita",
+        "value": "3",
+      },
+    ],
+    "spark": undefined,
+    "stack": undefined,
+  },
+]
+`;
