@@ -281,10 +281,16 @@ function HeroCard({ hero, trend, windowSize, analyses, open, onToggle }: {
         </div>
         {!trend && hero.delta && <ToneChip {...hero.delta} />}
       </div>
-      {trend && hero.spark && <Sparkline variant="hero" width={320} height={92} values={hero.spark.values} label={hero.spark.label} dec={hero.spark.dec} unit={hero.spark.unit} />}
       <div className="kc-hero-stats">
         {hero.stats.map(stat => <div key={stat.label}><span>{stat.label}</span><strong>{stat.value}</strong></div>)}
       </div>
+      {trend && hero.spark && <figure className="kc-hero-chart">
+        <figcaption>
+          <strong>Punti puliti partita per partita</strong>
+          <span>{hero.spark.values.length === 1 ? '1 partita' : `Ultime ${hero.spark.values.length} partite, dalla più vecchia alla più recente`} · fascia = dalla peggiore alla migliore</span>
+        </figcaption>
+        <Sparkline variant="hero" width={320} height={92} values={hero.spark.values} label={hero.spark.label} dec={hero.spark.dec} unit={hero.spark.unit} />
+      </figure>}
     </div>
     <div className="kc-hero-toggle-row">
       <button type="button" className="kc-hero-toggle" aria-expanded={open} aria-controls="kc-an-clean" onClick={onToggle}>
