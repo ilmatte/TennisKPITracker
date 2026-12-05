@@ -291,9 +291,10 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
     if (isTrend) {
       const values = series.map(d.val);
       const last = values.at(-1);
-      // Inside the chip the text starts lowercase ("ultima meno di 1 ogni 10 game", "ultima nessuno").
-      const lastText = show(last);
-      chip = { text: `ultima ${d.frequency ? lastText.charAt(0).toLowerCase() + lastText.slice(1) : lastText}`, tone: tone(last != null && cur != null ? last - cur : null, d.higherBetter, d.eps) };
+      // KPI 1 chip: lowercase and without the repeated "game" ("ultima 3 ogni 10", "ultima meno di 1 ogni 10",
+      // "ultima nessuno"); "ogni game" keeps the word, "ultima 2 ogni" would be a broken sentence.
+      const lastText = d.frequency ? show(last).replace(/^./, c => c.toLowerCase()).replace(/(ogni \d+) game$/, '$1') : show(last);
+      chip = { text: `ultima ${lastText}`, tone: tone(last != null && cur != null ? last - cur : null, d.higherBetter, d.eps) };
       spark = { values, label: `Andamento di ${d.mainLabel.toLowerCase()} nelle ultime ${values.length} partite`, dec: d.dec, unit: d.unit.trim() };
     } else {
       const ref = d.val(REF);

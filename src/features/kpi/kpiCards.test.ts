@@ -139,6 +139,15 @@ describe('KPI 1 · double faults as a frequency', () => {
     expect(c.chip.text).toBe('ultima nessuno');
   });
 
+  it('the "ultima" chip does not repeat "game" after the number of games', () => {
+    // m4: 1 double fault in its single service game; window m3 + m4.
+    const M4 = pointsOf([[{ serving: true, won: false, type: 'double_fault', shots: 0, second: true }, W(), W(), W()]]);
+    expect(card(trend([M3, M4]), 'serve').chip.text).toBe('ultima 1 ogni game');
+    const k = computeKpis(M4);
+    expect(card(buildCards({ view: 'trend', k, ref: k, series: [{ ...k, serve: { ...k.serve, dfGame: 0.3 } }], refSeries: [k] }), 'serve').chip.text).toBe('ultima 3 ogni 10');
+    expect(card(buildCards({ view: 'trend', k, ref: k, series: [{ ...k, serve: { ...k.serve, dfGame: 0.02 } }], refSeries: [k] }), 'serve').chip.text).toBe('ultima meno di 1 ogni 10');
+  });
+
   it('labels the rows with the real denominators of the window', () => {
     const cards = trend([M1, M2, M3]);
     expect(rowOf(cards, 'serve', 'Prime in campo').sub).toBe('su 18 punti al servizio');
