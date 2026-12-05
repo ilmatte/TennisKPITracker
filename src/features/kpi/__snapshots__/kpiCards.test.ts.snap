@@ -9,8 +9,9 @@ exports[`KPI cards · single match (unchanged) > rows keep the "vs media" gap wh
     },
     "foot": "0 doppi falli in 1 game al servizio (tie-break esclusi).",
     "key": "serve",
-    "main": "nessuno",
+    "main": "0",
     "mainLabel": "Doppi falli per game di servizio",
+    "mainUnit": "nessuno",
     "name": "Servizio · Doppio fallo",
     "num": "1",
     "rows": [

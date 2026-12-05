@@ -135,14 +135,20 @@ describe('KPI 1 · double faults as a frequency', () => {
   it('shows the big number and the "ultima" chip as a frequency', () => {
     // No double fault in the window nor in the last match.
     const c = card(trend([M1, M2, M3]), 'serve');
-    expect([c.main, c.mainUnit]).toEqual(['nessuno', undefined]);
+    expect([c.main, c.mainUnit]).toEqual(['0', 'nessuno']);
     expect(c.chip.text).toBe('ultima nessuno');
+    expect(c.spark?.lastDetail).toBe('nessuno');
   });
 
   it('the "ultima" chip does not repeat "game" after the number of games', () => {
     // m4: 1 double fault in its single service game; window m3 + m4.
     const M4 = pointsOf([[{ serving: true, won: false, type: 'double_fault', shots: 0, second: true }, W(), W(), W()]]);
-    expect(card(trend([M3, M4]), 'serve').chip.text).toBe('ultima 1 ogni game');
+    const both = card(trend([M3, M4]), 'serve');
+    expect(both.chip.text).toBe('ultima 1 ogni game');
+    // Window: 1 double fault in 2 service games → 0,50 explained as "1 ogni 2 game"; last point: "1 ogni game".
+    expect([both.main, both.mainUnit]).toEqual(['0,5', '1 ogni 2 game']);
+    expect(both.spark?.lastDetail).toBe('1 ogni game');
+    expect(card(trend([M3, M4]), 'errors').spark?.lastDetail).toBeUndefined();
     const k = computeKpis(M4);
     expect(card(buildCards({ view: 'trend', k, ref: k, series: [{ ...k, serve: { ...k.serve, dfGame: 0.3 } }], refSeries: [k] }), 'serve').chip.text).toBe('ultima 3 ogni 10');
     expect(card(buildCards({ view: 'trend', k, ref: k, series: [{ ...k, serve: { ...k.serve, dfGame: 0.02 } }], refSeries: [k] }), 'serve').chip.text).toBe('ultima meno di 1 ogni 10');
@@ -215,5 +221,26 @@ describe('Windows with 1 and 2 matches', () => {
     expect(ids).toEqual(expect.arrayContaining(['P01', 'P03']));
     expect(ids).not.toContain('P02');
     expect(card(trend([M1, M3]), 'serve').foot).toMatch(/su 2 partite\.$/);
+  });
+});
+
+describe('Trend charts · unit and direction of every card', () => {
+  it('follows the table of the design', () => {
+    const cards = trend([M1, M2, M3]);
+    const of = (key: KpiCardModel['key']) => { const sp = card(cards, key).spark!; return [sp.scale, sp.options]; };
+    expect(of('serve')).toEqual(['doppi falli per game', { pct: false, unitShort: '', signed: false, dec: 2, hb: false }]);
+    expect(of('errors')).toEqual(['errori ogni 100 punti', { pct: false, unitShort: '', signed: false, dec: 1, hb: false }]);
+    expect(of('hold')).toEqual(['% vinti negli scambi 9+', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
+    expect(of('plus1')).toEqual(['% vinti entro il +1', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
+    expect(of('press')).toEqual(['pt di scarto vs punti normali', { pct: false, unitShort: '', signed: true, dec: 0, hb: true }]);
+    expect(of('psych')).toEqual(['% punti puliti dopo un errore', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
+    const series = [M1, M2, M3].map(computeKpis);
+    const hero = buildHero({ view: 'trend', k: computeWindow([M1, M2, M3]), ref: series[0], series, refSeries: series });
+    expect([hero.spark?.scale, hero.spark?.options]).toEqual(['% di punti puliti', { pct: true, unitShort: '%', dec: 0, hb: true }]);
+  });
+
+  it('a missing value (no 9+ rally) stays null in the series', () => {
+    // Only m2 has a rally of 9+ shots.
+    expect(card(trend([M1, M2, M3]), 'hold').spark?.values).toEqual([null, 100, null]);
   });
 });

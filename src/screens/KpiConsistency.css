@@ -54,11 +54,8 @@
 .kc-trend{flex:none;width:30px;height:30px;border-radius:15px;display:inline-flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;line-height:1;background:#EEF2F8;color:#3E4F6B}
 .kc-trend.good{background:#D3F2DC;color:#14532D}
 .kc-trend.bad{background:#FFE0E3;color:#9F1D24}
-.kc-spark.hero{display:block;width:100%;height:auto;max-height:130px}
-.kc-hero-chart{margin:0;border-radius:14px;background:rgba(255,255,255,.05);padding:10px 10px 8px;display:flex;flex-direction:column;gap:6px}
-.kc-hero-chart figcaption{display:flex;flex-direction:column;gap:2px}
-.kc-hero-chart figcaption strong{font-size:13px;font-weight:800;color:#fff}
-.kc-hero-chart figcaption span{font-size:11.5px;font-weight:600;line-height:1.35;color:rgba(255,255,255,.72)}
+.kc-hero-chart{margin:0;display:flex;flex-direction:column;gap:6px}
+.kc-hero-chart figcaption{font-size:13px;font-weight:800;color:#fff}
 .kc-hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .kc-hero-value{display:flex;flex-direction:column;gap:4px}
 .kc-hero-kicker{font-size:11px;font-weight:800;letter-spacing:.14em;color:#C8F03A}
@@ -79,6 +76,35 @@
 .kc-hero-none{padding:2px 4px;font-size:13px;font-weight:600;color:rgba(255,255,255,.85)}
 .kc-chev{display:flex;transition:transform .2s}
 .kc-chev.open{transform:rotate(180deg)}
+
+/* Trend chart ("Andamento B"): measures and colours from design/kpi-consistenza/andamento-grafici */
+.kc-tc{display:flex;flex-direction:column;gap:6px}
+.kc-tc-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.kc-tc-head>span:first-child{min-width:0;font-size:11px;font-weight:700;color:#4A5A75}
+.kc-tc-better{flex:none;white-space:nowrap;font-size:11px;font-weight:800}
+.kc-tc-better.high{color:#14532D}
+.kc-tc-better.low{color:#9F1D24}
+.kc-tc-plot{position:relative;width:100%}
+.kc-tc-plot svg{position:absolute;left:0;top:0;display:block}
+.kc-tc-y,.kc-tc-x{position:absolute;font-size:10.5px;line-height:14px;font-variant-numeric:tabular-nums;color:#5C6B85}
+.kc-tc-y{left:0;text-align:right;font-weight:700}
+.kc-tc-x{transform:translateX(-50%);white-space:nowrap;font-weight:600}
+.kc-tc-x.last{font-weight:800;color:#0B2A5B}
+.kc-tc-hit{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;border:0;border-radius:22px;background:transparent}
+.kc-tc-pill{position:absolute;height:20px;padding:0 7px;border-radius:10px;display:inline-flex;align-items:center;font-size:11px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kc-tc-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;font-weight:700;color:#3E4F6B}
+.kc-tc-legend span{display:flex;align-items:center;gap:5px}
+.kc-tc-key-line{width:14px;height:3px;border-radius:2px;background:#0B2A5B}
+.kc-tc-key-avg{width:14px;height:0;border-top:2px dashed #5C6B85}
+.kc-tc-key-last{width:10px;height:10px;border-radius:5px;background:#2F8F3E}
+.kc-tc.dark .kc-tc-head>span:first-child{color:rgba(255,255,255,.78)}
+.kc-tc.dark .kc-tc-better{color:#C8F03A}
+.kc-tc.dark .kc-tc-y,.kc-tc.dark .kc-tc-x{color:rgba(255,255,255,.72)}
+.kc-tc.dark .kc-tc-x.last{color:#fff}
+.kc-tc.dark .kc-tc-legend{color:rgba(255,255,255,.85)}
+.kc-tc.dark .kc-tc-key-line{background:#C8F03A}
+.kc-tc.dark .kc-tc-key-avg{border-top-color:rgba(255,255,255,.7)}
+.kc-tc.dark .kc-tc-key-last{background:#C8F03A}
 
 /* Info popover */
 .kc-info{position:relative;flex:none;display:inline-flex}
@@ -119,14 +145,14 @@
 .kc-card-head{display:flex;align-items:center;gap:10px}
 .kc-card-num{flex:none;width:28px;height:28px;border-radius:14px;background:#0B2A5B;color:#C8F03A;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center}
 .kc-card-head h3{margin:0;flex:1;min-width:0;font-size:15px;font-weight:800;line-height:1.2}
-.kc-card-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;align-items:start}
-.kc-card-top .kc-card-head{grid-column:1/-1;margin:-6px -8px -6px 0}
-.kc-card-top .kc-card-value{grid-column:1;grid-row:2;align-self:center}
-.kc-card-top .kc-spark{grid-column:2;grid-row:2;align-self:center}
+.kc-card-main>.kc-card-head{margin:-6px -8px -6px 0}
 .kc-card-value{display:flex;flex-direction:column;gap:4px;min-width:0}
-.kc-card-unit{font-size:15px;font-weight:800;color:#3E4F6B}
+.kc-card-main-value{display:inline-flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.kc-card-unit{font-size:15px;font-weight:800;color:#3E4F6B;white-space:nowrap}
 .kc-card-label{font-size:12px;font-weight:700;color:#4A5A75}
 .kc-card-number{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* KPI 1: number, (explanation) and "ultima" chip on the same baseline. */
+#kpi-serve .kc-card-number{align-items:baseline}
 .kc-card-number strong{font-size:30px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .kc-stack{display:flex;flex-direction:column;gap:6px}
 .kc-stack-bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#EEF2F8}

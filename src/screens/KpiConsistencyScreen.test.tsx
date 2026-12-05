@@ -74,7 +74,7 @@ describe('KPI · Consistenza', () => {
     await seed();
     renderAt('/dashboard');
     expect(await screen.findByText('KPI · CONSISTENZA')).toBeTruthy();
-    expect(await screen.findByText('KPI di Ale su 2 partite · 12 punti totali giocati. Linea = andamento, fascia = oscillazione.')).toBeTruthy();
+    expect(await screen.findByText('KPI di Ale su 2 partite · 12 punti totali giocati. Ogni grafico ha la sua scala: tratteggio = media del periodo, punto verde = ultima partita.')).toBeTruthy();
     // 8 clean points out of 12 (not the 62.5% average of 75% and 50%).
     expect(heroValue()).toBe('67%');
     expect(screen.getByRole('button', { name: 'Tutte (2)' })).toBeTruthy();
@@ -127,9 +127,65 @@ describe('KPI · Consistenza', () => {
     await screen.findByText(/KPI di Ale su 2 partite/);
     for (const label of ['Ultime 5', 'Tutte (2)', 'Ultime 10']) {
       await user.click(screen.getByRole('button', { name: label }));
-      expect(screen.getByText('KPI di Ale su 2 partite · 12 punti totali giocati. Linea = andamento, fascia = oscillazione.')).toBeTruthy();
+      expect(screen.getByText('KPI di Ale su 2 partite · 12 punti totali giocati. Ogni grafico ha la sua scala: tratteggio = media del periodo, punto verde = ultima partita.')).toBeTruthy();
       expect(document.body.textContent).not.toMatch(/Pavimento/);
     }
+  });
+
+  it('trend: a large chart with scale, dates and legend on the 7 cards; none in the single match view', async () => {
+    await seed();
+    const user = renderAt('/dashboard');
+    await screen.findByText(/KPI di Ale su 2 partite/);
+    const clean = document.getElementById('kpi-clean')!;
+    expect(within(clean).getByText('Scala · % di punti puliti')).toBeTruthy();
+    expect(within(clean).getByText('più alto è meglio ↑')).toBeTruthy();
+    // 6/8 and 2/4 clean points: average of the matches 63%, last 50%.
+    expect(within(clean).getByText('Media del periodo · 63%')).toBeTruthy();
+    expect(within(clean).getByText('20 nov').className).toContain('last');
+    expect(within(clean).getByText('10 nov')).toBeTruthy();
+    const errors = document.getElementById('kpi-errors')!;
+    expect(within(errors).getByText('Scala · errori ogni 100 punti')).toBeTruthy();
+    expect(within(errors).getByText('più basso è meglio ↓')).toBeTruthy();
+    expect(within(document.getElementById('kpi-press')!).getByText('Scala · pt di scarto vs punti normali')).toBeTruthy();
+    expect(screen.getAllByText('Valore per partita')).toHaveLength(7);
+    expect(screen.getByRole('img', { name: 'Andamento di errori gratuiti ogni 100 punti nelle ultime 2 partite' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Ultime 5' }));
+    expect(screen.getAllByText('Valore per partita')).toHaveLength(7);
+
+    await user.click(screen.getByRole('tab', { name: 'Singola partita' }));
+    expect(screen.queryByText('Valore per partita')).toBeNull();
+    expect(screen.queryByText(/^Scala ·/)).toBeNull();
+  });
+
+  it('KPI 1: the decimal value with its frequency, and the frequency on the last point when it is touched', async () => {
+    await seed();
+    const user = renderAt('/dashboard');
+    await screen.findByText(/KPI di Ale su 2 partite/);
+    const serve = document.getElementById('kpi-serve')!;
+    expect(serve.querySelector('.kc-card-number strong')?.textContent).toBe('0');
+    expect(serve.querySelector('.kc-card-unit')?.textContent).toBe('(nessuno)');
+    const pill = () => serve.querySelector('.kc-tc-pill')?.textContent;
+    expect(pill()).toBe('0');
+    await user.click(within(serve).getByRole('button', { name: 'Ultima partita: 0, nessuno' }));
+    expect(pill()).toBe('nessuno');
+    await user.click(within(serve).getByText(/^Scala ·/));
+    expect(pill()).toBe('0');
+    // Only KPI 1 has the touch on the last point.
+    expect(within(document.getElementById('kpi-errors')!).queryByRole('button', { name: /^Ultima partita:/ })).toBeNull();
+  });
+
+  it('trend with one match: one centred point, the average equals the last value', async () => {
+    await seed();
+    const user = renderAt('/dashboard');
+    await screen.findByText(/KPI di Ale su 2 partite/);
+    await user.click(screen.getByRole('button', { name: /Giocatore: Ale Rossi/ }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Bea Verdi/ }));
+    await screen.findByText(/KPI di Bea su 1 partita/);
+    const clean = document.getElementById('kpi-clean')!;
+    expect(within(clean).getByText('Media del periodo · 100%')).toBeTruthy();
+    expect(within(clean).getByText('15 nov').className).toContain('last');
+    expect(clean.querySelector('.kc-tc-pill')?.textContent).toBe('100%');
   });
 
   it('changing player recomputes every number, closes the cards and is remembered', async () => {
@@ -145,7 +201,7 @@ describe('KPI · Consistenza', () => {
     expect(within(sheet).getByText('Quarta categoria · FITP 4.1 · 2 partite')).toBeTruthy();
     await user.click(within(sheet).getByRole('button', { name: /Bea Verdi/ }));
 
-    expect(await screen.findByText('KPI di Bea su 1 partita · 4 punti totali giocati. Linea = andamento, fascia = oscillazione.')).toBeTruthy();
+    expect(await screen.findByText('KPI di Bea su 1 partita · 4 punti totali giocati. Ogni grafico ha la sua scala: tratteggio = media del periodo, punto verde = ultima partita.')).toBeTruthy();
     expect(heroValue()).toBe('100%');
     expect(screen.queryByText(/KPI di Ale/)).toBeNull();
     expect(screen.getAllByRole('button', { name: /^Analisi tecnica/ }).every(button => button.getAttribute('aria-expanded') === 'false')).toBe(true);
