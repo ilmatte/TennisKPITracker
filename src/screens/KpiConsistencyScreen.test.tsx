@@ -81,7 +81,7 @@ describe('KPI · Consistenza', () => {
     expect(screen.getByRole('button', { name: 'Ultime 10' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('img', { name: 'Andamento punti puliti nelle ultime 2 partite' })).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual([
-      'Servizio · Doppio fallo', 'Errore gratuito', 'Tenuta dello scambio', 'Pattern dopo il servizio', 'Score pressure', 'Psicologia',
+      'Servizio · Doppio fallo', 'Errore · Punto perso', 'Tenuta dello scambio', 'Pattern dopo il servizio', 'Score pressure', 'Psicologia',
     ]);
     expect(screen.getByText(/supporto alla lettura dell'allenatore, non una diagnosi/)).toBeTruthy();
   });
@@ -108,7 +108,7 @@ describe('KPI · Consistenza', () => {
     await seed();
     const user = renderAt('/dashboard');
     await screen.findByText(/KPI di Ale su 2 partite/);
-    for (const title of ['Servizio · Doppio fallo', 'Errore gratuito', 'Tenuta dello scambio', 'Pattern dopo il servizio', 'Score pressure', 'Psicologia']) {
+    for (const title of ['Servizio · Doppio fallo', 'Errore · Punto perso', 'Tenuta dello scambio', 'Pattern dopo il servizio', 'Score pressure', 'Psicologia']) {
       expect(screen.getByRole('button', { name: `Come si calcola: ${title}` })).toBeTruthy();
     }
     await user.click(screen.getByRole('button', { name: 'Come si calcola: Servizio · Doppio fallo' }));
@@ -144,11 +144,11 @@ describe('KPI · Consistenza', () => {
     expect(within(clean).getByText('20 nov').className).toContain('last');
     expect(within(clean).getByText('10 nov')).toBeTruthy();
     const errors = document.getElementById('kpi-errors')!;
-    expect(within(errors).getByText('Scala · errori ogni 100 punti')).toBeTruthy();
+    expect(within(errors).getByText('Scala · punti persi ogni 100 giocati')).toBeTruthy();
     expect(within(errors).getByText('più basso è meglio ↓')).toBeTruthy();
     expect(within(document.getElementById('kpi-press')!).getByText('Scala · pt di scarto vs punti normali')).toBeTruthy();
     expect(screen.getAllByText('Valore per partita')).toHaveLength(7);
-    expect(screen.getByRole('img', { name: 'Andamento di errori gratuiti ogni 100 punti nelle ultime 2 partite' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Andamento di punti persi ogni 100 giocati nelle ultime 2 partite' })).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Ultime 5' }));
     expect(screen.getAllByText('Valore per partita')).toHaveLength(7);

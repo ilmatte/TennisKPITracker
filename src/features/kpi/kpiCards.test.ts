@@ -45,8 +45,8 @@ describe('KPI cards · "ultima" chip on every row (trend)', () => {
   });
 
   it('"lower is better" row: fewer errors in the last match is green', () => {
-    // 4/7 errors in the first 4 shots in the window, 0/3 in the last match.
-    const r = rowOf(cards, 'errors', 'Primi 4 colpi');
+    // 4/7 points lost in the first 4 shots in the window, 0/3 in the last match.
+    const r = rowOf(cards, 'errors', 'Perso nei Primi 4 colpi');
     expect(r.value).toBe('57%');
     expect(r.delta).toMatchObject({ text: 'ultima 0%', tone: 'good' });
     expect(r.bar).toBeDefined();
@@ -84,10 +84,65 @@ describe('KPI cards · "ultima" chip on every row (trend)', () => {
 
   it('follows the last match of the window', () => {
     // Window m1, m2: the last match is m2 (2/2 errors in the first 4 shots, like the window).
-    expect(rowOf(trend([M1, M2]), 'errors', 'Primi 4 colpi').delta).toMatchObject({ text: 'ultima 100%', tone: 'neutral' });
+    expect(rowOf(trend([M1, M2]), 'errors', 'Perso nei Primi 4 colpi').delta).toMatchObject({ text: 'ultima 100%', tone: 'neutral' });
     // Same window in another order: the chip follows the new last match.
     expect(rowOf(trend([M2, M3]), 'serve', 'Prime in campo').delta?.text).toBe('ultima 67%');
     expect(rowOf(trend([M3, M2]), 'serve', 'Prime in campo').delta?.text).toBe('ultima 100%');
+  });
+
+  it('KPI 2: lost points by phase, bars without the ×3 factor, free errors still ×3, "Mai" for an empty phase', () => {
+    const c = card(trend([M1, M2]), 'errors');
+    expect(c.name).toBe('Errore · Punto perso');
+    expect(c.mainLabel).toBe('Punti persi ogni 100 giocati');
+    // m1 + m2: 12 points, none a double fault, 4 lost → 33,3 per 100.
+    expect(c.main).toBe('33,3');
+    const first = c.rows.find(r => r.label === 'Perso nei Primi 4 colpi')!;
+    expect(first.sub).toBe('4 persi su 4 punti chiusi entro 4 colpi · risposta e +1');
+    expect(first.value).toBe('100%');
+    expect(first.bar?.pct).toBe(100);
+    const build = c.rows.find(r => r.label === 'Perso in Costruzione · 5–8 colpi')!;
+    expect(build.sub).toBe('0 persi su 7 punti chiusi entro 5-8 colpi');
+    expect(build.value).toBe('0%');
+    const rally = c.rows.find(r => r.label === 'Perso in Rally · 9+ colpi')!;
+    expect(rally.sub).toBe('0 persi su 1 punto chiuso a 9+ colpi');
+    // 4 free errors on 12 points: 33,3 per 100, bar 33,3 × 3 clamped to 100.
+    const ue = c.rows.find(r => r.label === 'Errori gratuiti ogni 100 punti')!;
+    expect(ue.value).toBe('33,3');
+    expect(ue.bar?.pct).toBe(100);
+    expect(c.rows.find(r => r.label === 'Errore in attacco')).toMatchObject({ value: 'Mai', delta: { text: 'ultima Mai', tone: 'neutral' } });
+    expect(c.rows.find(r => r.label === 'Errori in difesa')?.value).toBe('Mai');
+    // m3 only: no point of 9+ shots.
+    const m3 = card(trend([M3]), 'errors');
+    const emptyRally = m3.rows.find(r => r.label === 'Perso in Rally · 9+ colpi')!;
+    expect(emptyRally.value).toBe('Mai');
+    expect(emptyRally.delta?.text).toBe('ultima Mai');
+    expect(emptyRally.bar).toBeUndefined();
+  });
+
+  it('KPI 2: phase bar = error rate, not ×3', () => {
+    // 1 lost of 3 points of 5–8 shots: 33%, bar 33 (it was 100 with the ×3).
+    const k = computeKpis(pointsOf([[E(6), W(6), W(6), W(2)]]));
+    const c = card(buildCards({ view: 'match', k, ref: k, series: [k], refSeries: [k] }), 'errors');
+    expect(c.rows.find(r => r.label === 'Perso in Costruzione · 5–8 colpi')?.bar?.pct).toBeCloseTo(100 / 3);
+  });
+
+  it('KPI 2: distribution bar of the rally length sums to 100% and hides the empty phases', () => {
+    const c = card(trend([M1, M2]), 'errors');
+    expect(c.stack?.map(s => s.label)).toEqual(['Primi 4 colpi', 'Costruzione', 'Rally']);
+    expect(c.stack?.reduce((sum, s) => sum + s.pct, 0)).toBeCloseTo(100);
+    expect(card(trend([M3]), 'errors').stack?.map(s => s.label)).toEqual(['Primi 4 colpi', 'Costruzione']);
+  });
+
+  it('KPI 2: attack and defence are lost points with that context ÷ all the points; the note counts the matches with context', () => {
+    const A = (won: boolean, context: 'attack' | 'defense'): PointSpec => ({ serving: true, won, shots: 6, context });
+    const withContext = pointsOf([[A(false, 'attack'), A(true, 'attack'), A(false, 'defense'), W(), W(), W(), W(), W(), W(), W()]]);
+    const series = [computeKpis(M1), computeKpis(withContext)];
+    const k = computeWindow([M1, withContext]);
+    const c = card(buildCards({ view: 'trend', k, ref: k, series, refSeries: series }), 'errors');
+    // 1 attack lost and 1 defence lost on 16 points.
+    expect(c.rows.find(r => r.label === 'Errore in attacco')).toMatchObject({ value: '6%', sub: '1 punto perso in attacco su 16 punti giocati' });
+    expect(c.rows.find(r => r.label === 'Errori in difesa')?.value).toBe('6%');
+    expect(c.foot).toBe('Errori ÷ punti della fase (doppi falli esclusi). Attacco e difesa vengono dalla scelta facoltativa sull’esito del punto. Contesto attacco/difesa registrato su 3 punti su 16 in 1 partita.');
   });
 
   it('leaves the main value, its chip and the mini chart as they were', () => {
@@ -229,7 +284,7 @@ describe('Trend charts · unit and direction of every card', () => {
     const cards = trend([M1, M2, M3]);
     const of = (key: KpiCardModel['key']) => { const sp = card(cards, key).spark!; return [sp.scale, sp.options]; };
     expect(of('serve')).toEqual(['doppi falli per game', { pct: false, unitShort: '', signed: false, dec: 2, hb: false }]);
-    expect(of('errors')).toEqual(['errori ogni 100 punti', { pct: false, unitShort: '', signed: false, dec: 1, hb: false }]);
+    expect(of('errors')).toEqual(['punti persi ogni 100 giocati', { pct: false, unitShort: '', signed: false, dec: 1, hb: false }]);
     expect(of('hold')).toEqual(['% vinti negli scambi 9+', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
     expect(of('plus1')).toEqual(['% vinti entro il +1', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
     expect(of('press')).toEqual(['pt di scarto vs punti normali', { pct: false, unitShort: '', signed: true, dec: 0, hb: true }]);

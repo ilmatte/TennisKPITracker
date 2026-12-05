@@ -432,7 +432,7 @@ export const KPI_WEIGHTS: Record<KpiKey, number> = { clean: 1.2, serve: 1, error
 export const KPI_NAMES: Record<KpiKey, string> = {
   clean: 'Punti puliti',
   serve: 'Servizio · Doppio fallo',
-  errors: 'Errore gratuito',
+  errors: 'Errore · Punto perso',
   hold: 'Tenuta dello scambio',
   plus1: 'Pattern dopo il servizio',
   press: 'Score pressure',

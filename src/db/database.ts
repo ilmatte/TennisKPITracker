@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie';
 import { migrateLegacyMatchColumns } from '../features/matches/legacyMatch';
 import { POINT_TYPES } from '../features/scoring/pointTypes';
+import { POINT_CONTEXTS, migrateLegacyPointContext } from '../features/scoring/pointContext';
 import { PLAYER_AGE_CATEGORIES } from '../features/players/ageCategories';
 import { FITP_RANKINGS, migrateLegacyPlayerRanking } from '../features/players/fitpRankings';
 import { STATUS, STATUSES, migrateLegacyStatus } from '../features/statuses/statuses';
@@ -17,6 +18,7 @@ import type {
   Opponent,
   Player,
   Point,
+  PointContextRow,
   PointType,
   PlayerAgeCategory,
   ScoredPoint,
@@ -41,6 +43,7 @@ export class TennisDatabase extends Dexie {
   games!: EntityTable<Game, 'id'>;
   points!: EntityTable<Point, 'id'>;
   point_types!: Table<PointType, number>;
+  point_contexts!: Table<PointContextRow, number>;
   player_age_categories!: Table<PlayerAgeCategory, number>;
   statuses!: Table<Status, number>;
   fitp_rankings!: Table<FitpRanking, number>;
@@ -148,6 +151,11 @@ export class TennisDatabase extends Dexie {
     this.version(21).stores({
       opponents: 'id, family_id, name, updated_at, deleted',
     }).upgrade(recoverLegacyOpponents);
+    // v22: the point_contexts reference table; the free-text points.context becomes context_id (FK to point_contexts).
+    // Not indexed. Mirrors supabase/initial_schema.sql. Texts that match no context become null.
+    this.version(22).stores({
+      point_contexts: 'id, &code',
+    }).upgrade(migrateLegacyPointStores);
     // Reference tables are written every time the database opens, whatever version the device came from.
     this.on('ready', database => seedReferenceTables(database as TennisDatabase));
   }
@@ -216,13 +224,30 @@ async function migrateLegacyPlayerStores(transaction: Transaction): Promise<void
   });
 }
 
+/** Converts the free-text context of stored points, and of the point records carried by pending sync operations and
+ *  conflicts, to context_id: an unsent upsert with the removed column would lose the context on Supabase. */
+async function migrateLegacyPointStores(transaction: Transaction): Promise<void> {
+  await transaction.table('points').toCollection().modify((point, ref) => {
+    ref.value = migrateLegacyPointContext(point);
+  });
+  await transaction.table('syncQueue').toCollection().modify((operation: SyncOperation) => {
+    if (operation.entity_type === 'points') operation.payload = migrateLegacyPointContext(operation.payload);
+  });
+  await transaction.table('syncConflicts').toCollection().modify((conflict: SyncConflict) => {
+    if (conflict.entity_type !== 'points') return;
+    conflict.local_payload = migrateLegacyPointContext(conflict.local_payload);
+    conflict.remote_payload = migrateLegacyPointContext(conflict.remote_payload);
+  });
+}
+
 /** Writes the reference tables (same rows as supabase/initial_schema.sql). Idempotent: rows are keyed by their stable
  *  id, so running it at every start updates them instead of creating duplicates. */
 function seedReferenceTables(database: TennisDatabase): Promise<unknown> {
   return database.transaction('rw', [
-    database.point_types, database.player_age_categories, database.statuses, database.fitp_rankings,
+    database.point_types, database.point_contexts, database.player_age_categories, database.statuses, database.fitp_rankings,
   ], () => Promise.all([
     database.point_types.bulkPut([...POINT_TYPES]),
+    database.point_contexts.bulkPut([...POINT_CONTEXTS]),
     database.player_age_categories.bulkPut([...PLAYER_AGE_CATEGORIES]),
     database.statuses.bulkPut([...STATUSES]),
     database.fitp_rankings.bulkPut([...FITP_RANKINGS]),

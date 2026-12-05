@@ -74,7 +74,7 @@ describe('local recovery of the opponents of old matches (Dexie v21)', () => {
 
     const upgraded = new TennisDatabase(databaseName);
     await upgraded.open();
-    expect(upgraded.verno).toBe(21);
+    expect(upgraded.verno).toBe(22);
     const gialliId = legacyOpponentId(REMOTE_FAMILY, 'marco gialli');
     const verdiId = legacyOpponentId(REMOTE_FAMILY, 'giacomo verdi');
     const otherGialliId = legacyOpponentId('f2', 'marco gialli');

@@ -35,8 +35,8 @@ import { useSync } from '../sync/SyncContextDefinition';
 import { assertCanScore, getSignedInUserId, isScoringLocked, scorerAfterChange } from '../features/matches/matchScorer';
 import { takeOverMatchScoring, useLiveRally, useScorerName } from '../features/matches/useMatchScoring';
 import { ContextChips } from './PointContextChips';
-import { contextAllowed, contextTag } from '../features/scoring/pointContext';
-import type { Game, Match, Point, PointContext, ScoredPoint, TennisSet } from '../types';
+import { contextAllowed, contextTag, POINT_CONTEXT, pointContextId } from '../features/scoring/pointContext';
+import type { Game, Match, Point, PointContext, PointContextId, ScoredPoint, TennisSet } from '../types';
 export function Tracker() {
   const { id } = useParams();
   const { activeFamily } = useFamily();
@@ -260,7 +260,7 @@ export function Tracker() {
           won: result.won, serving: server === 'player',
           second_serve: result.secondServe, point_type_id: result.pointTypeId,
           shot_count: result.shotCount,
-          context: contextAllowed(result.shotCount) ? context : null,
+          context_id: contextAllowed(result.shotCount) ? pointContextId(context) : null,
           created_at, updated_at: created_at, version: 1, deleted: false,
         };
         const updatedPoints: ScoredPoint[] = [...scoredPoints, { ...point, set_number: selectedSetNumber, game_number: gameNumber }];
@@ -911,7 +911,7 @@ function PointEditor({ point, playerName, opponentName, onClose, onSave }: {
     second_serve: point.second_serve,
     point_type_id: point.point_type_id,
     shot_count: point.shot_count,
-    context: point.context ?? null,
+    context_id: point.context_id ?? null,
   });
   const field = <K extends keyof PointChanges>(key: K, value: PointChanges[K]) =>
     setDraft(current => ({ ...current, [key]: value }));
@@ -932,13 +932,13 @@ function PointEditor({ point, playerName, opponentName, onClose, onSave }: {
       {POINT_TYPES.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
     </select></label>
     <label className="toggle-row"><span>Seconda di servizio</span><input type="checkbox" checked={draft.second_serve} onChange={event => field('second_serve', event.target.checked)} /></label>
-    {contextAllowed(draft.shot_count) && <label>Contesto<select value={draft.context ?? ''} onChange={event => field('context', (event.target.value || null) as PointContext | null)}>
-      <option value="">Nessuno</option><option value="attack">In attacco</option><option value="defense">In difesa</option>
+    {contextAllowed(draft.shot_count) && <label>Contesto<select value={draft.context_id ?? ''} onChange={event => field('context_id', event.target.value ? Number(event.target.value) as PointContextId : null)}>
+      <option value="">Nessuno</option><option value={POINT_CONTEXT.attack}>In attacco</option><option value={POINT_CONTEXT.defense}>In difesa</option>
     </select></label>}
     <p className="family-feedback">Il punteggio del game, quello del set e i KPI saranno ricalcolati al salvataggio.</p>
     {error && <p className="family-feedback error" role="alert">{error}</p>}
     <button className="primary wide" disabled={!Number.isInteger(draft.shot_count) || draft.shot_count < 1}
-      onClick={() => void onSave({ ...draft, context: contextAllowed(draft.shot_count) ? draft.context ?? null : null })
+      onClick={() => void onSave({ ...draft, context_id: contextAllowed(draft.shot_count) ? draft.context_id ?? null : null })
         .catch(cause => setError(mutationError(cause, 'Impossibile modificare il punto.', 'Modifica non consentita dal vincolo locale.')))}>Salva modifiche</button>
   </div></div>;
 }

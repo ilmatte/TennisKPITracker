@@ -1,5 +1,6 @@
 import type { Match, PointContext, ScoredPoint } from '../../types';
 import { POINT_TYPES } from '../scoring/pointTypes';
+import { pointContextCode } from '../scoring/pointContext';
 import { tiebreakTarget, type Side } from '../scoring/scoring';
 
 /** KPI · Consistenza: the points of a match seen from the match player ("tu", the player whose KPIs are computed),
@@ -53,7 +54,7 @@ function chronological(points: readonly ScoredPoint[]): ScoredPoint[] {
  *  (30-30, parità / punto decisivo, palla break contro o a favore, tie-break), who served and who won each game. */
 export function deriveContext(match: Pick<Match, 'deuce_single_point' | 'number_of_sets' | 'last_set_type' | 'super_tiebreak_target' | 'tiebreak_target' | 'games_to_win_set' | 'short_set_tiebreak_at'>, points: readonly ScoredPoint[]): KpiPoint[] {
   const all = chronological(points);
-  const contextTracked = all.some(point => point.context === 'attack' || point.context === 'defense');
+  const contextTracked = all.some(point => pointContextCode(point.context_id) !== null);
   const byGame: ScoredPoint[][] = [];
   for (const point of all) {
     const last = byGame.at(-1);
@@ -93,7 +94,7 @@ export function deriveContext(match: Pick<Match, 'deuce_single_point' | 'number_
         shots: point.shot_count,
         won: point.won,
         outcome: OUTCOME_BY_TYPE.get(point.point_type_id) ?? (point.won ? 'win' : 'lose'),
-        context: point.context === 'attack' || point.context === 'defense' ? point.context : null,
+        context: pointContextCode(point.context_id),
         contextTracked,
         sit,
         press: sit.length > 0,

@@ -238,7 +238,18 @@ export interface PointType {
   label: string;
 }
 
+/** Code of the point_contexts lookup table, used by the UI ("In attacco" / "In difesa" chips). */
 export type PointContext = 'attack' | 'defense';
+
+/** Id of a point_contexts row (see POINT_CONTEXT in features/scoring/pointContext.ts). */
+export type PointContextId = 1 | 2;
+
+/** Row of the point_contexts lookup table (attack, defense). */
+export interface PointContextRow {
+  id: PointContextId;
+  code: PointContext;
+  label: string;
+}
 
 export interface Point {
   id: UUID;
@@ -255,9 +266,10 @@ export interface Point {
    *  refer to my player, like `won`: free_error is my player's free error, and so on (see pointTypeWon). */
   point_type_id: number;
   shot_count: number;
-  /** Tactical context of the point ("In attacco" / "In difesa" chip of the outcome), from my player's side. Optional:
-   *  null when not chosen, missing for points recorded before the chips existed (missing data, not zero). */
-  context?: PointContext | null;
+  /** FK to point_contexts.id: tactical context of the point ("In attacco" / "In difesa" chip of the outcome), from my
+   *  player's side. Optional: null when not chosen, missing for points recorded before the chips existed (missing
+   *  data, not zero). */
+  context_id?: PointContextId | null;
   created_at: string;
   updated_at: string;
   version: number;

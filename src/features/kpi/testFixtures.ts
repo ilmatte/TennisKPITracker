@@ -1,5 +1,6 @@
 import type { Match, PointContext, ScoredPoint } from '../../types';
 import { POINT_TYPE, type PointTypeCode } from '../scoring/pointTypes';
+import { pointContextId } from '../scoring/pointContext';
 
 /** Builders of small hand-written matches for the KPI tests. A point is described from my player's side. */
 
@@ -32,7 +33,7 @@ export function scoredGames(games: PointSpec[][], setNumber = 1, firstGameNumber
       id: `pt${counter}`, family_id: 'f1', game_id: `g${setNumber}-${firstGameNumber + gameIndex}`, point_number: pointIndex + 1,
       won: spec.won, serving: spec.serving, second_serve: spec.second ?? type === 'double_fault',
       point_type_id: POINT_TYPE[type], shot_count: spec.shots ?? (type === 'ace' || type === 'double_fault' ? 1 : 5),
-      context: spec.context ?? null,
+      context_id: pointContextId(spec.context),
       created_at: 'x', updated_at: 'x', version: 1, deleted: false,
       set_number: setNumber, game_number: firstGameNumber + gameIndex,
     };

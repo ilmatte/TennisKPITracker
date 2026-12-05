@@ -1,4 +1,5 @@
 import { legacyPointTypeId, POINT_TYPE } from '../features/scoring/pointTypes';
+import { migrateLegacyPointContext } from '../features/scoring/pointContext';
 import type { Point } from '../types';
 
 /** Side that won the point: `won` is true when my player won it. */
@@ -24,9 +25,11 @@ export const LEGACY_POINT_FIELDS = [
  *    `error_category` and `pressure_error_player` are dropped;
  *  - a free error on a won point (the opponent's error, recorded before the point type referred only to my player)
  *    becomes an ordinary won point.
- *  Payloads already in the current shape, and non-objects, are returned unchanged. Used when restoring version 2
- *  JSON backups, which were written with the older point fields. */
-export function migrateLegacyPointPayload<T>(payload: T): T {
+ *  - the free-text `context` becomes `context_id` (FK to point_contexts).
+ *  Payloads already in the current shape, and non-objects, are returned unchanged. Used when restoring JSON backups,
+ *  which may have been written with the older point fields. */
+export function migrateLegacyPointPayload<T>(input: T): T {
+  const payload = migrateLegacyPointContext(input);
   if (!payload || typeof payload !== 'object') return payload;
   const legacy = payload as Record<string, unknown>;
   const opponentFreeError = legacy.point_type_id === POINT_TYPE.free_error && legacy.won === true;

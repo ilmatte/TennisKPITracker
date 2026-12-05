@@ -41,29 +41,33 @@ export const KPI_COPY: Record<KpiCardModel['key'], KpiCopy> = {
   },
   errors: {
     main: {
-      how: 'Errori gratuiti × 100 ÷ tutti i punti giocati. I doppi falli non sono contati qui (sono nel KPI 1).',
-      meaning: 'Più basso è meglio. È la misura più diretta dei punti regalati durante lo scambio.',
+      how: 'Punti persi × 100 ÷ punti giocati. I punti finiti con un doppio fallo sono esclusi da entrambi (sono nel KPI 1).',
+      meaning: 'Più basso è meglio. Conta tutti i punti persi durante lo scambio, per errore gratuito o per merito dell’avversario: dice quanti punti su 100 sfuggono a {nome} quando la palla è in gioco.',
     },
     rows: {
-      'Primi 4 colpi': {
-        how: 'Errori gratuiti ÷ punti chiusi entro il 4° colpo (risposta e colpo dopo il servizio). I punti finiti con un doppio fallo sono esclusi.',
-        meaning: 'Più basso è meglio. Un valore alto indica fretta: si cerca di comandare prima di aver costruito il punto.',
+      'Perso nei Primi 4 colpi': {
+        how: 'Punti persi ÷ punti chiusi entro il 4° colpo (risposta e colpo dopo il servizio). I punti finiti con un doppio fallo sono esclusi.',
+        meaning: 'Più basso è meglio. Un valore alto indica che i punti si perdono già nell’impostazione: risposta e +1 da consolidare.',
       },
-      'Costruzione · 5–8 colpi': {
-        how: 'Errori gratuiti ÷ punti chiusi tra il 5° e l’8° colpo, doppi falli esclusi.',
-        meaning: 'Più basso è meglio. È la fase in cui si sceglie se accelerare: gli errori qui indicano accelerazioni su palle non ancora favorevoli.',
+      'Perso in Costruzione · 5–8 colpi': {
+        how: 'Punti persi ÷ punti chiusi tra il 5° e l’8° colpo, doppi falli esclusi.',
+        meaning: 'Più basso è meglio. È la fase in cui si sceglie se accelerare: perdere molti punti qui indica accelerazioni su palle non ancora favorevoli o un avversario che prende l’iniziativa.',
       },
-      'Rally · 9+ colpi': {
-        how: 'Errori gratuiti ÷ punti chiusi dal 9° colpo in poi, doppi falli esclusi.',
+      'Perso in Rally · 9+ colpi': {
+        how: 'Punti persi ÷ punti chiusi dal 9° colpo in poi, doppi falli esclusi.',
         meaning: 'Più basso è meglio. Negli scambi lunghi contano pazienza, lucidità e tenuta fisica.',
       },
+      'Errori gratuiti ogni 100 punti': {
+        how: 'Errori gratuiti × 100 ÷ tutti i punti giocati. I doppi falli non sono contati qui (sono nel KPI 1). La barra è amplificata ×3 per rendere visibili i valori bassi.',
+        meaning: 'Più basso è meglio. È la parte dei punti persi che dipende solo da {nome}: i punti regalati durante lo scambio.',
+      },
       'Errore in attacco': {
-        how: 'Errori gratuiti sui punti segnati «In attacco» ÷ punti segnati «In attacco» (chip facoltativo sull’esito).',
+        how: 'Punti persi segnati «In attacco» ÷ tutti i punti giocati (scelta facoltativa sull’esito del punto).',
         meaning: 'Più basso è meglio. Un valore alto vuol dire attaccare su palle sbagliate: è un problema di scelta più che di tecnica.',
       },
-      'Punti giocati in difesa': {
-        how: 'Punti segnati «In difesa» ÷ punti delle partite in cui il contesto (attacco/difesa) è stato registrato.',
-        meaning: 'Più basso è meglio: meno punti giocati in difesa vuol dire subire meno l’iniziativa dell’avversario.',
+      'Errori in difesa': {
+        how: 'Punti persi segnati «In difesa» ÷ tutti i punti giocati (stesso denominatore dell’attacco).',
+        meaning: 'Più basso è meglio: meno punti persi in difesa vuol dire subire meno l’iniziativa dell’avversario.',
       },
     },
   },

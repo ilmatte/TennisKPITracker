@@ -23,6 +23,7 @@ import { normalizeUiError } from '../services/uiMessages';
 import { migrateLegacyStatus } from '../features/statuses/statuses';
 import { migrateLegacyPlayerRanking } from '../features/players/fitpRankings';
 import { migrateLegacyMatch } from '../features/matches/legacyMatch';
+import { migrateLegacyPointContext } from '../features/scoring/pointContext';
 import { isScoringLocked } from '../features/matches/matchScorer';
 
 const PAGE_SIZE = 200;
@@ -236,10 +237,12 @@ async function applyRemoteRecord(
 ): Promise<'applied' | 'ignored' | 'conflict'> {
   // Records saved on the server by an older schema may still carry a text status (converted to status_id), for
   // matches the legacy third_set_type / tiebreak_starts_at_363 columns (converted to the current ones) and, for
-  // players, the free-text ranking (converted to ranking_id).
+  // players, the free-text ranking (converted to ranking_id) and, for points, the free-text context (converted to
+  // context_id).
   const converted = type === 'matches' ? migrateLegacyMatch(remotePayload)
     : type === 'tournaments' ? migrateLegacyStatus('tournament', remotePayload)
-      : type === 'players' ? migrateLegacyPlayerRanking(remotePayload) : remotePayload;
+      : type === 'players' ? migrateLegacyPlayerRanking(remotePayload)
+        : type === 'points' ? migrateLegacyPointContext(remotePayload) : remotePayload;
   const localPayload = toLocalPayload(converted, mapping);
   const id = String(localPayload.id);
   const version = Number(localPayload.version);
@@ -492,7 +495,8 @@ async function discardRejectedRecord(
 ): Promise<void> {
   await db.transaction('rw', [...allSportsStores(), db.syncQueue, db.syncMetadata], async () => {
     if (result.record) {
-      const remote = type === 'matches' ? migrateLegacyMatch(result.record) : result.record;
+      const remote = type === 'matches' ? migrateLegacyMatch(result.record)
+        : type === 'points' ? migrateLegacyPointContext(result.record) : result.record;
       await storeFor(type).put(toLocalPayload(remote, mapping));
       await writeRecordBaseline(type, id, result.remote_version);
       const operations = await queuedFor(type, id, mapping.local_family_id);
@@ -696,7 +700,8 @@ export async function resolveSyncConflict(
       }
       const converted = conflict.entity_type === 'matches' ? migrateLegacyMatch(remotePayload)
         : conflict.entity_type === 'tournaments' ? migrateLegacyStatus('tournament', remotePayload)
-          : conflict.entity_type === 'players' ? migrateLegacyPlayerRanking(remotePayload) : remotePayload;
+          : conflict.entity_type === 'players' ? migrateLegacyPlayerRanking(remotePayload)
+            : conflict.entity_type === 'points' ? migrateLegacyPointContext(remotePayload) : remotePayload;
       await store.put({
         ...converted,
         family_id: syncMapping.local_family_id,

@@ -14,7 +14,9 @@ function neutral(): { k: ConsistencyKpis; series: PatternSeries } {
     k: {
       n: 200, nCtx: 200, clean: { v: 85, n: 200 },
       serve: { dfGame: 0.2, dfN: 2, svcGames: 10, first: { v: 62, n: 100 }, second: { v: 90, n: 38 } },
-      errors: { rate: [{ v: 5, n: 60 }, { v: 5, n: 50 }, { v: 5, n: 40 }], total: 10, att: { n: 30, err: 10 }, dif: { v: 10, n: 20 } },
+      errors: { rate: [{ v: 5, n: 60 }, { v: 5, n: 50 }, { v: 5, n: 40 }], total: 10, att: { n: 30, err: 10 }, dif: { v: 10, n: 20 },
+        lostRate: [{ v: 40, n: 60, lost: 24 }, { v: 45, n: 50, lost: 23 }, { v: 50, n: 40, lost: 20 }], lostPer100: { v: 44, n: 150 },
+        attLost: { n: 30, lost: 10, v: 5 }, difLost: { n: 20, lost: 12, v: 6 }, ctxPoints: 50 },
       hold: { long: { v: 50, n: 40 }, mid: { v: 50, n: 50 }, retIn: { v: 85, n: 90 }, attWin: { v: 50, n: 30 } },
       plus1: {
         all: { n: 90, unret: 20, w3: 10, e3: 2, within: 33, err3: 2 },

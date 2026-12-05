@@ -3,6 +3,7 @@ import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
 import { db, TennisDatabase } from './database';
 import { POINT_TYPES } from '../features/scoring/pointTypes';
+import { POINT_CONTEXTS } from '../features/scoring/pointContext';
 import { PLAYER_AGE_CATEGORIES } from '../features/players/ageCategories';
 import { STATUSES } from '../features/statuses/statuses';
 import { FITP_RANKINGS } from '../features/players/fitpRankings';
@@ -18,12 +19,13 @@ describe('local database schema', () => {
   it('creates every store aligned with the Supabase tables and seeds the reference tables', async () => {
     const fresh = new TennisDatabase(databaseName);
     await fresh.open();
-    expect(fresh.verno).toBe(21);
+    expect(fresh.verno).toBe(22);
     expect(fresh.tables.map(table => table.name).sort()).toEqual([
       'clubs', 'families', 'family_invitations', 'family_members', 'fitp_rankings', 'games', 'matches', 'opponents', 'player_age_categories', 'players',
-      'point_types', 'points', 'sets', 'statuses', 'syncConflicts', 'syncMetadata', 'syncQueue', 'tournaments',
+      'point_contexts', 'point_types', 'points', 'sets', 'statuses', 'syncConflicts', 'syncMetadata', 'syncQueue', 'tournaments',
     ]);
     expect(await fresh.table('point_types').toArray()).toEqual([...POINT_TYPES]);
+    expect(await fresh.table('point_contexts').toArray()).toEqual([...POINT_CONTEXTS]);
     expect(await fresh.table('player_age_categories').toArray()).toEqual([...PLAYER_AGE_CATEGORIES]);
     expect(await fresh.table('statuses').toArray()).toEqual([...STATUSES]);
     expect(await fresh.fitp_rankings.orderBy('sort_order').toArray()).toEqual([...FITP_RANKINGS]);
@@ -51,7 +53,7 @@ describe('local database schema', () => {
 
     const reopened = new TennisDatabase(databaseName);
     await reopened.open();
-    expect(reopened.verno).toBe(21);
+    expect(reopened.verno).toBe(22);
     expect(await reopened.table('point_types').toArray()).toEqual([...POINT_TYPES]);
     expect(await reopened.table('player_age_categories').toArray()).toEqual([...PLAYER_AGE_CATEGORIES]);
     // The free-text ranking typed before the registry existed becomes ranking_id (4.1 is id 7).
@@ -87,7 +89,7 @@ describe('local database schema', () => {
 
     const upgraded = new TennisDatabase(databaseName);
     await upgraded.open();
-    expect(upgraded.verno).toBe(21);
+    expect(upgraded.verno).toBe(22);
     expect(await upgraded.table('clubs').get('c1')).toEqual(club);
     // The free-text tournament is removed; matches created before tournaments have no tournament_id. The text status
     // becomes status_id (v14).
@@ -114,7 +116,7 @@ describe('local database schema', () => {
 
     const upgraded = new TennisDatabase(databaseName);
     await upgraded.open();
-    expect(upgraded.verno).toBe(21);
+    expect(upgraded.verno).toBe(22);
     expect((await upgraded.tournaments.toArray()).map(item => [item.id, item.status_id, 'status' in item])).toEqual([
       ['t1', 1, false], ['t2', 1, false], ['t3', 3, false],
     ]);
@@ -145,7 +147,7 @@ describe('local database schema', () => {
 
     const upgraded = new TennisDatabase(databaseName);
     await upgraded.open();
-    expect(upgraded.verno).toBe(21);
+    expect(upgraded.verno).toBe(22);
     expect(await upgraded.matches.toArray()).toEqual([
       { id: 'm1', family_id: 'f1', last_set_type: 'super-tiebreak', games_to_win_set: 6 },
       { id: 'm2', family_id: 'f1', last_set_type: 'normal', games_to_win_set: 4 },
@@ -238,5 +240,44 @@ describe('local database schema', () => {
     expect(await reopened.table('matches').toArray()).toEqual(stored);
     expect(await reopened.statuses.get(1)).toMatchObject({ code: 'upcoming', applies_to_matches: true });
     reopened.close();
+  });
+  it('upgrades a version 21 database converting the free-text point context to context_id in points, pending operations and conflicts', async () => {
+    const older = new Dexie(databaseName);
+    older.version(21).stores({
+      points: 'id, family_id, game_id, &[game_id+point_number], point_number, point_type_id, updated_at, deleted',
+      syncQueue: 'id, operation_id, family_id, entity_type, entity_id, created_at, attempts',
+      syncConflicts: 'id, family_id, entity_type, entity_id, status, created_at',
+    });
+    await older.open();
+    await older.table('points').bulkAdd([
+      { id: 'pt1', family_id: 'f1', game_id: 'g1', point_number: 1, context: 'attack' },
+      { id: 'pt2', family_id: 'f1', game_id: 'g1', point_number: 2, context: ' Defense ' },
+      { id: 'pt3', family_id: 'f1', game_id: 'g1', point_number: 3, context: null },
+      { id: 'pt4', family_id: 'f1', game_id: 'g1', point_number: 4, context: 'boh' },
+      { id: 'pt5', family_id: 'f1', game_id: 'g1', point_number: 5 },
+    ]);
+    await older.table('syncQueue').bulkAdd([
+      { id: 'q1', family_id: 'f1', entity_type: 'points', entity_id: 'pt1', payload: { id: 'pt1', context: 'defense' } },
+      { id: 'q2', family_id: 'f1', entity_type: 'matches', entity_id: 'm1', payload: { id: 'm1', context: 'kept', last_set_type: 'normal', games_to_win_set: 6 } },
+    ]);
+    await older.table('syncConflicts').add({
+      id: 'c1', family_id: 'f1', entity_type: 'points', entity_id: 'pt2',
+      local_payload: { id: 'pt2', context: 'attack' }, remote_payload: { id: 'pt2', context: null },
+    });
+    older.close();
+
+    const upgraded = new TennisDatabase(databaseName);
+    await upgraded.open();
+    expect(upgraded.verno).toBe(22);
+    expect((await upgraded.points.toArray()).map(point => [point.id, point.context_id, 'context' in point])).toEqual([
+      ['pt1', 1, false], ['pt2', 2, false], ['pt3', null, false], ['pt4', null, false], ['pt5', undefined, false],
+    ]);
+    expect((await upgraded.syncQueue.get('q1'))?.payload).toEqual({ id: 'pt1', context_id: 2 });
+    expect((await upgraded.syncQueue.get('q2'))?.payload).toMatchObject({ context: 'kept' });
+    expect(await upgraded.syncConflicts.get('c1')).toMatchObject({
+      local_payload: { id: 'pt2', context_id: 1 }, remote_payload: { id: 'pt2', context_id: null },
+    });
+    expect(await upgraded.point_contexts.toArray()).toEqual([...POINT_CONTEXTS]);
+    upgraded.close();
   });
 });

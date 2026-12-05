@@ -314,6 +314,18 @@ insert into public.point_types (id, code, label) values
   (5, 'ace', 'Ace'),
   (6, 'great_shot', 'Bel colpo');
 
+-- Point contexts lookup table ("In attacco" / "In difesa" chip of the outcome). Ids are stable and mirrored by the app
+-- (src/features/scoring/pointContext.ts) and by the Dexie point_contexts store: never renumber them.
+create table public.point_contexts (
+  id smallint primary key,
+  code text not null unique,
+  label text not null
+);
+
+insert into public.point_contexts (id, code, label) values
+  (1, 'attack', 'Attacco'),
+  (2, 'defense', 'Difesa');
+
 -- won: true when my player won the point. serving: true when my player served it.
 -- point_type_id: outcome of the point from my player's point of view.
 create table public.points (
@@ -332,7 +344,7 @@ create table public.points (
   point_type_id smallint not null references public.point_types(id),
   -- Tactical context ("In attacco" / "In difesa" chip of the outcome), from my player's side; null when not chosen
   -- (and for points recorded before the chips): missing data for the KPIs, not zero.
-  context text check (context is null or context in ('attack', 'defense')),
+  context_id smallint references public.point_contexts(id),
   unique (family_id, id),
   unique (game_id, point_number),
   foreign key (family_id, game_id) references public.games(family_id, id) on delete cascade
@@ -350,6 +362,7 @@ create index sets_family_match_idx on public.sets(family_id, match_id, set_numbe
 create index games_family_set_idx on public.games(family_id, set_id, game_number);
 create index points_family_game_idx on public.points(family_id, game_id, point_number);
 create index points_point_type_idx on public.points(point_type_id);
+create index points_context_idx on public.points(context_id);
 
 create function private.is_family_member(_family_id uuid)
 returns boolean
@@ -1685,6 +1698,18 @@ grant select on table public.point_types to authenticated;
 alter table public.point_types enable row level security;
 create policy "authenticated users can read point types"
   on public.point_types for select to authenticated
+  using (true);
+
+commit;
+
+-- Point contexts are read-only reference data for signed-in users.
+begin;
+
+revoke all on table public.point_contexts from public, anon;
+grant select on table public.point_contexts to authenticated;
+alter table public.point_contexts enable row level security;
+create policy "authenticated users can read point contexts"
+  on public.point_contexts for select to authenticated
   using (true);
 
 commit;

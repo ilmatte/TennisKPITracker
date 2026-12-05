@@ -7,6 +7,8 @@ import type { KpiPoint, Situation } from './kpiPoints';
 
 export interface Rate { v: number | null; n: number }
 
+export interface LostRate extends Rate { lost: number }
+
 export interface PlusOne {
   n: number;
   /** Ace or unreturned serve: won with 2 shots or fewer. */
@@ -55,6 +57,17 @@ export interface ConsistencyKpis {
     att: { n: number; err: number | null };
     /** % of points played in defence (on the points of matches that record the context). */
     dif: Rate;
+    /** KPI 2 card ("Errore · Punto perso"). Points lost by rally phase (1–4, 5–8, 9+ shots) ÷ points of the phase,
+     *  double faults excluded from both; `lost` = points lost in the phase. */
+    lostRate: [LostRate, LostRate, LostRate];
+    /** Points lost (double faults excluded) per 100 points played (double faults excluded): main value of KPI 2. */
+    lostPer100: Rate;
+    /** Points with the context "In attacco" / "In difesa" (n) and those lost (lost), the share v = lost ÷ ALL the
+     *  points played. */
+    attLost: { n: number; lost: number; v: number | null };
+    difLost: { n: number; lost: number; v: number | null };
+    /** Points with a context chosen (attack or defence). */
+    ctxPoints: number;
   };
   hold: {
     long: Rate;
@@ -119,6 +132,9 @@ export function computeKpis(points: readonly KpiPoint[]): ConsistencyKpis {
   const bands = [band(1, 4), band(5, 8), band(9, 99)];
   const ueRate = bands.map(arr => ({ v: pct(arr.filter(isFreeError).length, arr.length), n: arr.length })) as [Rate, Rate, Rate];
   const winRate = bands.map(arr => ({ v: pct(won(arr), arr.length), n: arr.length }));
+  const lost = (arr: readonly KpiPoint[]) => arr.length - won(arr);
+  const lostRate = bands.map(arr => ({ v: pct(lost(arr), arr.length), n: arr.length, lost: lost(arr) })) as [LostRate, LostRate, LostRate];
+  const rallies = bands.flat();
 
   const att = P.filter(q => q.context === 'attack');
   const dif = P.filter(q => q.context === 'defense');
@@ -194,6 +210,11 @@ export function computeKpis(points: readonly KpiPoint[]): ConsistencyKpis {
       rate: ueRate, total: ue.length,
       att: { n: att.length, err: pct(att.filter(isFreeError).length, att.length) },
       dif: { v: pct(dif.length, nCtx), n: dif.length },
+      lostRate,
+      lostPer100: { v: pct(lost(rallies), rallies.length), n: rallies.length },
+      attLost: { n: att.length, lost: lost(att), v: pct(lost(att), P.length) },
+      difLost: { n: dif.length, lost: lost(dif), v: pct(lost(dif), P.length) },
+      ctxPoints: att.length + dif.length,
     },
     hold: {
       long: winRate[2], mid: winRate[1],

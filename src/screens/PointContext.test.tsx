@@ -10,6 +10,7 @@ import { SyncProvider } from '../sync/SyncContext';
 import { db, ensureLocalWorkspace } from '../db/database';
 import { createMatch, createTournament, updatePoint } from '../db/sportsMutations';
 import { POINT_TYPE } from '../features/scoring/pointTypes';
+import { POINT_CONTEXT } from '../features/scoring/pointContext';
 import { resetTrackerPreferencesCache, setTrackerPreferences } from '../features/settings/trackerPreferences';
 import type { Match } from '../types';
 
@@ -88,7 +89,7 @@ describe('Contesto del punto · Gestuale', () => {
     await user.click(attack);
     await user.click(within(sheet).getByRole('button', { name: /^Errore gratuito/ }));
     await waitFor(async () => expect(await activePoints()).toHaveLength(1));
-    expect((await activePoints())[0]).toMatchObject({ won: false, point_type_id: POINT_TYPE.free_error, shot_count: 5, context: 'attack' });
+    expect((await activePoints())[0]).toMatchObject({ won: false, point_type_id: POINT_TYPE.free_error, shot_count: 5, context_id: POINT_CONTEXT.attack });
   });
 
   it('is offered on won points too, and the chip pauses the countdown', async () => {
@@ -102,7 +103,7 @@ describe('Contesto del punto · Gestuale', () => {
     expect(await activePoints()).toHaveLength(0);
     await user.click(within(sheet).getByRole('button', { name: /^Bel colpo/ }));
     await waitFor(async () => expect(await activePoints()).toHaveLength(1));
-    expect((await activePoints())[0]).toMatchObject({ won: true, point_type_id: POINT_TYPE.great_shot, context: 'defense' });
+    expect((await activePoints())[0]).toMatchObject({ won: true, point_type_id: POINT_TYPE.great_shot, context_id: POINT_CONTEXT.defense });
   }, 10000);
 
   it('has no chips with 1 shot or fewer, and lowering the shots to 1 drops the chosen context', async () => {
@@ -117,7 +118,7 @@ describe('Contesto del punto · Gestuale', () => {
     expect(within(sheet).queryByRole('group', { name: 'Contesto del punto' })).toBeNull();
     await user.click(within(sheet).getByRole('button', { name: 'Vinto' }));
     await waitFor(async () => expect(await activePoints()).toHaveLength(1));
-    expect((await activePoints())[0].context).toBeNull();
+    expect((await activePoints())[0].context_id).toBeNull();
   });
 
   it('a point saved without touching a chip has no context', async () => {
@@ -127,7 +128,7 @@ describe('Contesto del punto · Gestuale', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Com’è finito il punto?' });
     await user.click(within(sheet).getByRole('button', { name: 'Perso' }));
     await waitFor(async () => expect(await activePoints()).toHaveLength(1));
-    expect((await activePoints())[0].context).toBeNull();
+    expect((await activePoints())[0].context_id).toBeNull();
   });
 });
 
@@ -147,7 +148,7 @@ describe('Contesto del punto · Classico', () => {
     expect(won.getAllByText('DIFESA')).toHaveLength(2); // Bel colpo and Vinto, not Ace.
     await user.click(won.getByRole('button', { name: /Vinto/ }));
     await waitFor(async () => expect(await activePoints()).toHaveLength(1));
-    expect((await activePoints())[0]).toMatchObject({ won: true, point_type_id: POINT_TYPE.win, shot_count: 3, context: 'defense' });
+    expect((await activePoints())[0]).toMatchObject({ won: true, point_type_id: POINT_TYPE.win, shot_count: 3, context_id: POINT_CONTEXT.defense });
     // The rally is reset: no chips until the next rally passes 1 shot.
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Contesto del punto' })).toBeNull());
   });
@@ -160,13 +161,13 @@ describe('updatePoint', () => {
     const now = new Date().toISOString();
     await db.sets.add({ id: 's1', family_id: family.id, match_id: match.id, set_number: 1, player_games: 0, opponent_games: 0, status_id: 2, created_at: now, updated_at: now, version: 1, deleted: false });
     await db.games.add({ id: 'g1', family_id: family.id, set_id: 's1', game_number: 1, player_points: 0, opponent_points: 0, status_id: 2, created_at: now, updated_at: now, version: 1, deleted: false });
-    await db.points.add({ id: 'pt1', family_id: family.id, game_id: 'g1', point_number: 1, won: true, serving: true, second_serve: false, point_type_id: POINT_TYPE.win, shot_count: 6, context: 'attack', created_at: now, updated_at: now, version: 1, deleted: false });
+    await db.points.add({ id: 'pt1', family_id: family.id, game_id: 'g1', point_number: 1, won: true, serving: true, second_serve: false, point_type_id: POINT_TYPE.win, shot_count: 6, context_id: POINT_CONTEXT.attack, created_at: now, updated_at: now, version: 1, deleted: false });
     const base = { won: true, serving: true, second_serve: false, point_type_id: POINT_TYPE.win, shot_count: 7 };
-    expect((await updatePoint(family.id, 'pt1', base)).context).toBe('attack');
-    expect((await updatePoint(family.id, 'pt1', { ...base, context: 'defense' })).context).toBe('defense');
-    expect((await updatePoint(family.id, 'pt1', { ...base, context: null })).context).toBeNull();
-    expect((await db.points.get('pt1'))?.context).toBeNull();
+    expect((await updatePoint(family.id, 'pt1', base)).context_id).toBe(POINT_CONTEXT.attack);
+    expect((await updatePoint(family.id, 'pt1', { ...base, context_id: POINT_CONTEXT.defense })).context_id).toBe(POINT_CONTEXT.defense);
+    expect((await updatePoint(family.id, 'pt1', { ...base, context_id: null })).context_id).toBeNull();
+    expect((await db.points.get('pt1'))?.context_id).toBeNull();
     const queued = (await db.syncQueue.toArray()).filter(op => op.entity_type === 'points' && op.entity_id === 'pt1');
-    expect(queued.map(op => (op.payload as { context: unknown }).context)).toContain(null);
+    expect(queued.map(op => (op.payload as { context_id: unknown }).context_id)).toContain(null);
   });
 });
