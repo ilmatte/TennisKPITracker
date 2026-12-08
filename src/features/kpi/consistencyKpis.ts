@@ -100,7 +100,7 @@ export interface ConsistencyKpis {
     /** Longest run of points lost. */
     maxLost: number;
     /** Clean points in the game after a break suffered; d = gap from the clean level. */
-    afterBreak: { v: number | null; n: number; d: number | null };
+    afterBreak: { v: number | null; n: number; d: number | null; clean: number };
   };
 }
 
@@ -202,7 +202,8 @@ export function computeKpis(points: readonly KpiPoint[]): ConsistencyKpis {
       afterBreakPts.push(...gamePoints.get(gameIds[idx + 1])!);
     }
   });
-  const abClean = pct(afterBreakPts.filter(q => !isPlayerError(q)).length, afterBreakPts.length);
+  const abCleanN = afterBreakPts.filter(q => !isPlayerError(q)).length;
+  const abClean = pct(abCleanN, afterBreakPts.length);
   const seconds = srv.filter(q => q.secondServe);
 
   return {
@@ -239,7 +240,7 @@ export function computeKpis(points: readonly KpiPoint[]): ConsistencyKpis {
       after: { v: afterClean, n: after.length },
       reset: (afterClean != null && cleanPct) ? afterClean / cleanPct : null,
       chains, maxLost,
-      afterBreak: { v: abClean, n: afterBreakPts.length, d: dlt(abClean, cleanPct) },
+      afterBreak: { v: abClean, n: afterBreakPts.length, d: dlt(abClean, cleanPct), clean: abCleanN },
     },
   };
 }

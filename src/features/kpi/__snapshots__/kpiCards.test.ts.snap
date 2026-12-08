@@ -335,7 +335,7 @@ exports[`KPI cards · single match (unchanged) > rows keep the "vs media" gap wh
           "tone": "bad",
         },
         "label": "Indice di reset",
-        "sub": "1 = l’errore non lo condiziona",
+        "sub": "1 = l’errore non lo condiziona, < 1 = si porta dietro l’errore",
         "value": "0,67",
       },
       {
@@ -345,8 +345,8 @@ exports[`KPI cards · single match (unchanged) > rows keep the "vs media" gap wh
       },
       {
         "label": "Game dopo un break subito",
-        "sub": "(0) punti · punti puliti",
-        "value": "–",
+        "sub": "nessun break subito",
+        "value": "Nessuno",
       },
       {
         "label": "Max punti persi di fila",

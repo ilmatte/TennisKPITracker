@@ -146,7 +146,7 @@ describe('computeKpis', () => {
     expect(chain.psych.maxLost).toBe(4);
     expect(chain.psych.after.n).toBe(3);
     expect(chain.psych.after.v).toBeCloseTo(100 / 3);
-    expect(chain.psych.afterBreak).toEqual({ v: 100, n: 4, d: 37.5 });
+    expect(chain.psych.afterBreak).toEqual({ v: 100, n: 4, d: 37.5, clean: 4 });
 
     const twoChains = kpisOf([[
       { serving: true, won: false, type: 'free_error' }, { serving: true, won: false, type: 'free_error' },

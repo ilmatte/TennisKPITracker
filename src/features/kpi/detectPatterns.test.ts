@@ -28,7 +28,7 @@ function neutral(): { k: ConsistencyKpis; series: PatternSeries } {
         d: { won: -3, first: -2, df: 1, ue: 2, len: 0 },
         sit: { s3030: sit, deuce: sit, bpC: sit, bpF: sit, tb: sit },
       },
-      psych: { after: { v: 81, n: 20 }, reset: 0.95, chains: 1, maxLost: 3, afterBreak: { v: 80, n: 10, d: -5 } },
+      psych: { after: { v: 81, n: 20 }, reset: 0.95, chains: 1, maxLost: 3, afterBreak: { v: 80, n: 10, d: -5, clean: 8 } },
     },
     series: { clean: [80, 82, 81, 83], first: [60, 60, 60, 60], dfGame: [0.2, 0.2, 0.2, 0.2] },
   };
@@ -64,7 +64,7 @@ const CASES: Case[] = [
   { id: 'R05', scope: 'match', fire: k => { k.press.d.won = 2; k.press.d.ue = 0; }, lowSample: k => { k.press.d.won = 2; k.press.d.ue = 0; k.press.p.n = 13; } },
   { id: 'Y01', scope: 'match', fire: k => { k.psych.reset = 0.85; }, lowSample: k => { k.psych.reset = 0.85; k.psych.after.n = 7; } },
   { id: 'Y02', scope: 'match', fire: k => { k.psych.chains = 3; } },
-  { id: 'Y03', scope: 'match', fire: k => { k.psych.afterBreak.d = -15; }, lowSample: k => { k.psych.afterBreak = { v: 65, n: 7, d: -15 }; } },
+  { id: 'Y03', scope: 'match', fire: k => { k.psych.afterBreak.d = -15; }, lowSample: k => { k.psych.afterBreak = { v: 65, n: 7, d: -15, clean: 5 }; } },
   { id: 'Y04', scope: 'trend', fire: k => { k.psych.reset = 1.05; }, lowSample: k => { k.psych.reset = 1.05; k.psych.after.n = 7; } },
 ];
 

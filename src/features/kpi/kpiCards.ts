@@ -366,6 +366,7 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
       foot: k => `Su ${plural(isTrend ? series.length : 1, 'partita', 'partite')}, ${plural(k.press.p.n, 'punto', 'punti')} sotto pressione (30-30, 40-40, palla break, tie-break) vs ${plural(k.press.base.n, 'punto normale', 'punti normali')}` },
     { key: 'psych', num: '6', name: 'Psicologia', mainLabel: 'Punti puliti subito dopo un errore',
       val: k => k.psych.after.v, dec: 0, unit: '%', higherBetter: true, eps: 1, scale: '% punti puliti dopo un errore',
+      empty: NONE,
       rows: (k, R, one) => {
         const y = k.psych;
         const yr = R.psych;
@@ -374,10 +375,10 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
         const chains = agg ? (series.length ? series.reduce((s, m) => s + m.psych.chains, 0) / series.length : null) : y.chains;
         const maxLost = agg ? (series.length ? Math.max(...series.map(m => m.psych.maxLost)) : null) : y.maxLost;
         return [
-          withDelta(row('Indice di reset', '1 = l’errore non lo condiziona', fmt(y.reset, 2)), y.reset, yr.reset, true, 2, 0.02),
-          nv(row('Errori a catena', '2 o più errori di fila', chains == null ? '–' : agg ? `${fmt(chains, 1)} a partita` : String(chains)), chains, false, agg ? 0.2 : 1),
-          withDelta(row('Game dopo un break subito', `(${y.afterBreak.n}) punti · punti puliti`, y.afterBreak.n ? `${fmt(y.afterBreak.v)}%` : '–'), y.afterBreak.v, yr.afterBreak.v, true),
-          nv(row('Max punti persi di fila', isTrend ? 'record nel periodo' : 'in questa partita', maxLost == null ? '–' : String(maxLost)), maxLost, false, 1),
+          withDelta(row('Indice di reset', '1 = l’errore non lo condiziona, < 1 = si porta dietro l’errore', y.reset == null ? NONE : fmt(y.reset, 2)), y.reset, yr.reset, true, 2, 0.02),
+          nv(row('Errori a catena', '2 o più errori di fila', chains == null ? NONE : agg ? `${fmt(chains, 1)} a partita` : String(chains)), chains, false, agg ? 0.2 : 1),
+          withDelta(row('Game dopo un break subito', y.afterBreak.n ? `${y.afterBreak.clean} puliti su ${y.afterBreak.n} giocati nel game successivo` : 'nessun break subito', y.afterBreak.n ? `${fmt(y.afterBreak.v)}%` : NONE), y.afterBreak.v, yr.afterBreak.v, true),
+          nv(row('Max punti persi di fila', isTrend ? 'record nel periodo' : 'in questa partita', maxLost == null ? NONE : String(maxLost)), maxLost, false, 1),
         ];
       },
       foot: (k, g) => `Calcolato su ${plural(k.psych.after.n, 'punto giocato', 'punti giocati')} subito dopo un doppio fallo o un errore gratuito${on(g(m => m.psych.after.n > 0), ', in')}.` },
