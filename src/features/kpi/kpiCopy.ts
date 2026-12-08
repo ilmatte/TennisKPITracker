@@ -41,8 +41,8 @@ export const KPI_COPY: Record<KpiCardModel['key'], KpiCopy> = {
   },
   errors: {
     main: {
-      how: 'Punti persi × 100 ÷ punti giocati. I punti finiti con un doppio fallo sono esclusi da entrambi (sono nel KPI 1).',
-      meaning: 'Più basso è meglio. Conta tutti i punti persi durante lo scambio, per errore gratuito o per merito dell’avversario: dice quanti punti su 100 sfuggono a {nome} quando la palla è in gioco.',
+      how: 'Punti persi ÷ punti giocati, in percentuale. I punti finiti con un doppio fallo sono esclusi da entrambi (sono nel KPI 1).',
+      meaning: 'Più basso è meglio. Conta tutti i punti persi durante lo scambio, per errore gratuito o per merito dell’avversario: dice quale percentuale dei punti sfugge a {nome} quando la palla è in gioco.',
     },
     rows: {
       'Perso nei Primi 4 colpi': {
@@ -57,8 +57,8 @@ export const KPI_COPY: Record<KpiCardModel['key'], KpiCopy> = {
         how: 'Punti persi ÷ punti chiusi dal 9° colpo in poi, doppi falli esclusi.',
         meaning: 'Più basso è meglio. Negli scambi lunghi contano pazienza, lucidità e tenuta fisica.',
       },
-      'Errori gratuiti ogni 100 punti': {
-        how: 'Errori gratuiti × 100 ÷ tutti i punti giocati. I doppi falli non sono contati qui (sono nel KPI 1). La barra è amplificata ×3 per rendere visibili i valori bassi.',
+      'Errori gratuiti sui punti giocati': {
+        how: 'Errori gratuiti ÷ punti giocati, in percentuale. I punti finiti con un doppio fallo sono esclusi da entrambi, come nel valore principale (sono nel KPI 1). La barra è amplificata ×3 per rendere visibili i valori bassi.',
         meaning: 'Più basso è meglio. È la parte dei punti persi che dipende solo da {nome}: i punti regalati durante lo scambio.',
       },
       'Errore in attacco': {
@@ -77,9 +77,13 @@ export const KPI_COPY: Record<KpiCardModel['key'], KpiCopy> = {
       meaning: 'Più alto è meglio. Dice se, quando lo scambio si allunga, {nome} è più affidabile dell’avversario: un’arma da usare nelle giornate in cui i colpi non entrano.',
     },
     rows: {
-      'Vinti in costruzione · 5–8': {
+      'Vinti in costruzione · 5–8 colpi': {
         how: 'Punti vinti ÷ punti chiusi tra il 5° e l’8° colpo, doppi falli esclusi.',
         meaning: 'Più alto è meglio. Confrontato con gli scambi lunghi mostra se la tenuta cala quando lo scambio si allunga.',
+      },
+      'Vinti in rally · 9+ colpi': {
+        how: 'Punti vinti ÷ punti chiusi dal 9° colpo in poi, doppi falli esclusi (è il valore principale della sezione, con i conteggi).',
+        meaning: 'Più alto è meglio. Negli scambi lunghi contano pazienza, lucidità e tenuta fisica.',
       },
       'Risposte in campo': {
         how: 'Risposte in campo ÷ punti in risposta. Una risposta è in campo se lo scambio arriva almeno al 3° colpo, o se il punto finisce al 2° colpo vinto da {nome}. Doppi falli e ace dell’avversario sono esclusi.',
@@ -106,7 +110,7 @@ export const KPI_COPY: Record<KpiCardModel['key'], KpiCopy> = {
         meaning: 'Più alto è meglio. Una grande distanza dalla prima indica che con la seconda si perde subito l’iniziativa.',
       },
       'Errori al +1': {
-        how: 'Errori gratuiti al 3° colpo (il colpo dopo il servizio) ÷ punti al servizio, doppi falli esclusi.',
+        how: 'Punti persi al 3° colpo (il colpo dopo il servizio), con qualsiasi esito, ÷ punti al servizio, doppi falli esclusi.',
         meaning: 'Più basso è meglio: è il vantaggio costruito con il servizio e perso forzando il colpo successivo.',
       },
     },

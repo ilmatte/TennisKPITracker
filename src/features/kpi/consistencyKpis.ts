@@ -9,6 +9,9 @@ export interface Rate { v: number | null; n: number }
 
 export interface LostRate extends Rate { lost: number }
 
+/** A rate with its numerator: `hits` of `n` (points won, returns in play...). */
+export interface CountRate extends Rate { hits: number }
+
 export interface PlusOne {
   n: number;
   /** Ace or unreturned serve: won with 2 shots or fewer. */
@@ -21,6 +24,10 @@ export interface PlusOne {
   within: number | null;
   /** % of free errors on the +1. */
   err3: number | null;
+  /** Points lost on the +1 (3 shots), whatever the outcome (KPI 4 card). */
+  l3: number;
+  /** % of points lost on the +1. */
+  lost3: number | null;
 }
 
 export interface PressureSide {
@@ -70,10 +77,10 @@ export interface ConsistencyKpis {
     ctxPoints: number;
   };
   hold: {
-    long: Rate;
-    mid: Rate;
-    retIn: Rate;
-    attWin: Rate;
+    long: CountRate;
+    mid: CountRate;
+    retIn: CountRate;
+    attWin: CountRate;
   };
   plus1: { all: PlusOne; first: PlusOne; second: PlusOne };
   press: {
@@ -131,7 +138,7 @@ export function computeKpis(points: readonly KpiPoint[]): ConsistencyKpis {
   const band = (lo: number, hi: number) => P.filter(q => notDf(q) && q.shots >= lo && q.shots <= hi);
   const bands = [band(1, 4), band(5, 8), band(9, 99)];
   const ueRate = bands.map(arr => ({ v: pct(arr.filter(isFreeError).length, arr.length), n: arr.length })) as [Rate, Rate, Rate];
-  const winRate = bands.map(arr => ({ v: pct(won(arr), arr.length), n: arr.length }));
+  const winRate = bands.map(arr => ({ v: pct(won(arr), arr.length), n: arr.length, hits: won(arr) }));
   const lost = (arr: readonly KpiPoint[]) => arr.length - won(arr);
   const lostRate = bands.map(arr => ({ v: pct(lost(arr), arr.length), n: arr.length, lost: lost(arr) })) as [LostRate, LostRate, LostRate];
   const rallies = bands.flat();
@@ -147,7 +154,8 @@ export function computeKpis(points: readonly KpiPoint[]): ConsistencyKpis {
     const unret = arr.filter(q => q.won && q.shots <= 2).length;
     const w3 = arr.filter(q => q.won && q.shots === 3).length;
     const e3 = arr.filter(q => isFreeError(q) && q.shots === 3).length;
-    return { n: arr.length, unret, w3, e3, within: pct(unret + w3, arr.length), err3: pct(e3, arr.length) };
+    const l3 = arr.filter(q => !q.won && q.shots === 3).length;
+    return { n: arr.length, unret, w3, e3, within: pct(unret + w3, arr.length), err3: pct(e3, arr.length), l3, lost3: pct(l3, arr.length) };
   };
 
   const lens = (arr: readonly KpiPoint[]) => {
@@ -218,8 +226,8 @@ export function computeKpis(points: readonly KpiPoint[]): ConsistencyKpis {
     },
     hold: {
       long: winRate[2], mid: winRate[1],
-      retIn: { v: pct(retIn, retNoDf.length), n: retNoDf.length },
-      attWin: { v: pct(won(att), att.length), n: att.length },
+      retIn: { v: pct(retIn, retNoDf.length), n: retNoDf.length, hits: retIn },
+      attWin: { v: pct(won(att), att.length), n: att.length, hits: won(att) },
     },
     plus1: { all: plus1(srvNoDf), first: plus1(srvNoDf.filter(q => !q.secondServe)), second: plus1(srvNoDf.filter(q => q.secondServe)) },
     press: {
@@ -246,5 +254,9 @@ export function computeWindow(matches: readonly (readonly KpiPoint[])[]): Consis
   return computeKpis(all);
 }
 
-/** Free errors per 100 points (main value of KPI 2). */
-export const freeErrorsPer100 = (k: ConsistencyKpis): number | null => k.n ? (k.errors.total * 100) / k.n : null;
+/** Free errors per 100 points, double faults excluded from the points too: the same base as the main value of KPI 2
+ *  (points lost per 100 played). */
+export const freeErrorsPer100 = (k: ConsistencyKpis): number | null => {
+  const n = k.errors.lostPer100.n;
+  return n ? (k.errors.total * 100) / n : null;
+};

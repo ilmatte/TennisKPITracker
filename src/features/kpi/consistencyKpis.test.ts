@@ -90,7 +90,8 @@ describe('computeKpis', () => {
 
   it('computes free errors by phase without double faults; a return error counts 2 shots', () => {
     expect(k.errors.total).toBe(2);
-    expect(freeErrorsPer100(k)).toBeCloseTo(200 / 12);
+    // 2 free errors on the 10 points that are not double faults.
+    expect(freeErrorsPer100(k)).toBeCloseTo(200 / 10);
     expect(k.errors.rate[0].n).toBe(7);
     expect(k.errors.rate[0].v).toBeCloseTo(200 / 7);
     expect(k.errors.rate[1]).toEqual({ v: 0, n: 2 });
@@ -99,19 +100,19 @@ describe('computeKpis', () => {
 
   it('computes attack and defence from the context', () => {
     expect(k.errors.att).toEqual({ n: 1, err: 0 });
-    expect(k.hold.attWin).toEqual({ v: 100, n: 1 });
+    expect(k.hold.attWin).toEqual({ v: 100, n: 1, hits: 1 });
     expect(k.errors.dif.n).toBe(1);
     expect(k.errors.dif.v).toBeCloseTo(100 / 12);
   });
 
   it('computes rally hold and returns in play (no double faults, no aces)', () => {
-    expect(k.hold.long).toEqual({ v: 0, n: 1 });
-    expect(k.hold.mid).toEqual({ v: 100, n: 2 });
-    expect(k.hold.retIn).toEqual({ v: 75, n: 4 });
+    expect(k.hold.long).toEqual({ v: 0, n: 1, hits: 0 });
+    expect(k.hold.mid).toEqual({ v: 100, n: 2, hits: 2 });
+    expect(k.hold.retIn).toEqual({ v: 75, n: 4, hits: 3 });
   });
 
   it('computes the serve +1 pattern', () => {
-    expect(k.plus1.all).toEqual({ n: 5, unret: 2, w3: 1, e3: 1, within: 60, err3: 20 });
+    expect(k.plus1.all).toEqual({ n: 5, unret: 2, w3: 1, e3: 1, within: 60, err3: 20, l3: 1, lost3: 20 });
     expect(k.plus1.second.within).toBeNull();
   });
 

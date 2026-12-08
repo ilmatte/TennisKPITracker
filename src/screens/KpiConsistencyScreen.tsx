@@ -307,7 +307,7 @@ function KpiCard({ card, dates, name, analyses, open, onToggle }: { card: KpiCar
         </button>
       </div>
       <div className="kc-card-value">
-        <span className="kc-card-label">{card.mainLabel}</span>
+        <span className="kc-card-label">{card.mainCaption ?? card.mainLabel}</span>
         <span className="kc-card-number">
           {/* Number and explanation share the baseline (KPI 1: the chip too, see the CSS). */}
           <span className="kc-card-main-value">
@@ -318,14 +318,17 @@ function KpiCard({ card, dates, name, analyses, open, onToggle }: { card: KpiCar
         </span>
       </div>
       {/* Trend only: full-width chart under the value and the "ultima" chip. */}
+      {card.sparkEmpty && <p className="kc-tc-empty">{card.sparkEmpty}</p>}
       {card.spark && <TrendChart values={card.spark.values} dates={dates} options={card.spark.options} scale={card.spark.scale} ariaLabel={card.spark.label} lastDetail={card.spark.lastDetail} />}
       {card.stack && <div className="kc-stack">
+        {card.stackTitle && <p className="kc-stack-title">{card.stackTitle}</p>}
         <div className="kc-stack-bar" role="img" aria-label={card.stack.map(s => `${s.label} ${s.text}`).join(', ')}>
           {card.stack.map(s => <span key={s.label} style={{ width: `${s.pct.toFixed(1)}%`, background: s.color }} />)}
         </div>
         <div className="kc-stack-legend">
-          {card.stack.map(s => <span key={s.label}><i style={{ background: s.color }} />{s.label} {s.text}</span>)}
+          {card.stack.map(s => <span key={s.label}><i style={{ background: s.color }} />{s.label}{card.stackColon ? ':' : ''} {s.text}</span>)}
         </div>
+        {card.stackNote && <p className="kc-stack-note">{card.stackNote}</p>}
       </div>}
       <div className="kc-rows">
         {card.rows.map(row => <div key={row.label} className="kc-row">

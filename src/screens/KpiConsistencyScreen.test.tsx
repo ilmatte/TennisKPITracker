@@ -132,7 +132,7 @@ describe('KPI · Consistenza', () => {
     }
   });
 
-  it('trend: a large chart with scale, dates and legend on the 7 cards; none in the single match view', async () => {
+  it('trend: a large chart with scale, dates and legend on the cards with data; none in the single match view', async () => {
     await seed();
     const user = renderAt('/dashboard');
     await screen.findByText(/KPI di Ale su 2 partite/);
@@ -144,14 +144,16 @@ describe('KPI · Consistenza', () => {
     expect(within(clean).getByText('20 nov').className).toContain('last');
     expect(within(clean).getByText('10 nov')).toBeTruthy();
     const errors = document.getElementById('kpi-errors')!;
-    expect(within(errors).getByText('Scala · punti persi ogni 100 giocati')).toBeTruthy();
+    expect(within(errors).getByText('Scala · % punti persi sui punti giocati')).toBeTruthy();
     expect(within(errors).getByText('più basso è meglio ↓')).toBeTruthy();
-    expect(within(document.getElementById('kpi-press')!).getByText('Scala · pt di scarto vs punti normali')).toBeTruthy();
-    expect(screen.getAllByText('Valore per partita')).toHaveLength(7);
-    expect(screen.getByRole('img', { name: 'Andamento di punti persi ogni 100 giocati nelle ultime 2 partite' })).toBeTruthy();
+    // No rally of 9+ shots and no pressure point in the seed: KPI 3 and KPI 5 show a text in place of the chart.
+    expect(within(document.getElementById('kpi-press')!).getByText('Nessun dato nel periodo')).toBeTruthy();
+    expect(screen.getAllByText('Valore per partita')).toHaveLength(5);
+    expect(within(document.getElementById('kpi-hold')!).getByText('Nessuno scambio a 9+ colpi')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Andamento di percentuale punti persi sui punti giocati nelle ultime 2 partite' })).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Ultime 5' }));
-    expect(screen.getAllByText('Valore per partita')).toHaveLength(7);
+    expect(screen.getAllByText('Valore per partita')).toHaveLength(5);
 
     await user.click(screen.getByRole('tab', { name: 'Singola partita' }));
     expect(screen.queryByText('Valore per partita')).toBeNull();

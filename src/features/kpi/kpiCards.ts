@@ -1,4 +1,4 @@
-import { freeErrorsPer100, type ConsistencyKpis, type Rate, type SituationStat } from './consistencyKpis';
+import { freeErrorsPer100, type ConsistencyKpis, type CountRate, type Rate, type SituationStat } from './consistencyKpis';
 import { fmt, fmtSigned, plural } from './format';
 import { perGameFrequency } from './frequency';
 import type { TrendChartOptions } from './trendChart';
@@ -39,12 +39,22 @@ export interface KpiCardModel {
   num: string;
   name: string;
   mainLabel: string;
+  /** Text shown under the title, above the big number, when it differs from mainLabel (KPI 3: "Media …" in the trend). */
+  mainCaption?: string;
   main: string;
   /** Smaller text after the big number (KPI 1: "1 ogni 10 game" after "0,11"). */
   mainUnit?: string;
   chip: { text: string; tone: Tone };
   spark?: SparkModel;
+  /** Trend with no match of the window having a value: text shown in place of the chart. */
+  sparkEmpty?: string;
   stack?: StackSegment[];
+  /** Title above the stacked bar. */
+  stackTitle?: string;
+  /** Explanation under the legend of the stacked bar. */
+  stackNote?: string;
+  /** Legend as "Label: 70%" instead of "Label 70%". */
+  stackColon?: boolean;
   rows: CardRow[];
   foot: string;
 }
@@ -95,7 +105,6 @@ export function tone(delta: number | null | undefined, higherBetter: boolean, ep
 }
 
 const pctText = (o: Rate | null | undefined) => o && o.v != null ? `${fmt(o.v)}%` : '–';
-const nText = (o: { n: number } | null | undefined) => o ? `(${o.n})` : '';
 const avg = (values: readonly (number | null)[]) => {
   const x = values.filter((v): v is number => v != null);
   return x.length ? x.reduce((s, v) => s + v, 0) / x.length : null;
@@ -121,6 +130,15 @@ interface Definition {
   stack?: (k: ConsistencyKpis) => { label: string; v: number; color: string }[];
   /** Leave out the segments at 0% (and their label). */
   hideZeroStack?: boolean;
+  stackTitle?: (k: ConsistencyKpis) => string;
+  stackNote?: string;
+  stackColon?: boolean;
+  /** Text above the big number when it differs from mainLabel; `trend`: the value is that of the window. */
+  caption?: (trend: boolean) => string;
+  /** Main value (and "ultima" chip) when there is no data, in place of "–". */
+  empty?: string;
+  /** Text in place of the chart when no match of the window has a value (default: "Nessun dato nel periodo"). */
+  noChart?: string;
   /** `one`: rows of a single match while the view is the trend (chains and max lost of that match, not of the window). */
   /** Unit of the chart scale ("Scala · …"). */
   scale: string;
@@ -174,13 +192,15 @@ export function buildHero({ view, k, ref, series, refSeries }: CardsInput): Hero
 
 /** Value of a KPI 2 row with no points (empty phase, no attack or defence): also in the "ultima" chip. */
 const NEVER = 'Mai';
+/** Value of a KPI 3 value or row with no points: also in the "ultima" chip. */
+const NONE = 'Nessuno';
 
 const TONE_WORDS: Record<Tone, string> = { good: 'meglio del periodo', bad: 'peggio del periodo', neutral: 'in linea con il periodo' };
 
 /** "ultima X" chip of a trend row: the row on the last match vs the row on the window, with the row's direction and
  *  threshold. Grey when either value is missing or the row has no better direction. */
 function lastChip(agg: BuiltRow, last: BuiltRow): NonNullable<CardRow['delta']> {
-  if (last.value === NEVER) return { text: `ultima ${NEVER}`, tone: 'neutral', ariaLabel: `Ultima partita: ${NEVER.toLowerCase()}` };
+  if (last.value === NEVER || last.value === NONE) return { text: `ultima ${last.value}`, tone: 'neutral', ariaLabel: `Ultima partita: ${last.value.toLowerCase()}` };
   const missing = last.num == null || last.value === '–';
   const text = `ultima ${missing ? '–' : last.value}`;
   if (missing) return { text, tone: 'neutral', ariaLabel: 'Ultima partita: dato non disponibile' };
@@ -209,6 +229,8 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
   const games = (has: (m: ConsistencyKpis) => boolean) => isTrend ? plural(series.filter(has).length, 'partita', 'partite') : null;
   /** " su 3 partite" / ", in 3 partite"; empty for a single match. */
   const on = (text: string | null, prep: string) => text ? `${prep.startsWith(',') ? '' : ' '}${prep} ${text}` : '';
+  const wonOnServe = (o: ConsistencyKpis['plus1']['first'], serve: string) =>
+    `${plural(o.unret + o.w3, 'punto vinto', 'punti vinti')} su ${o.n} ${o.n === 1 ? 'giocato' : 'giocati'} con la ${serve} al servizio`;
   const RED = '#C9353B';
   const GREEN = '#2F8F3E';
 
@@ -220,8 +242,8 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
         withDelta(row('Seconda sicura', `su ${plural(k.serve.second.n, 'seconda giocata', 'seconde giocate')}`, pctText(k.serve.second)), k.serve.second.v, R.serve.second.v, true),
       ],
       foot: (k, g) => `${plural(k.serve.dfN, 'doppio fallo', 'doppi falli')} in ${k.serve.svcGames} game al servizio (tie-break esclusi)${on(g(m => m.serve.svcGames > 0), 'su')}.` },
-    { key: 'errors', num: '2', name: 'Errore · Punto perso', mainLabel: 'Punti persi ogni 100 giocati',
-      val: k => k.errors.lostPer100.v, dec: 1, unit: '', higherBetter: false, eps: 0.5, scale: 'punti persi ogni 100 giocati',
+    { key: 'errors', num: '2', name: 'Errore · Punto perso', mainLabel: 'Percentuale punti persi sui punti giocati',
+      val: k => k.errors.lostPer100.v, dec: 1, unit: '%', higherBetter: false, eps: 0.5, scale: '% punti persi sui punti giocati',
       stack: k => {
         // Length of the points: the same phases (and points) as the rows below, double faults excluded.
         const e = k.errors.lostRate;
@@ -234,6 +256,11 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
         ];
       },
       hideZeroStack: true,
+      stackTitle: k => {
+        const e = k.errors.lostRate;
+        return `Durata dei punti · su ${plural(e[0].n + e[1].n + e[2].n, 'punto giocato', 'punti giocati')}`;
+      },
+      stackNote: 'Quota dei punti chiusi in ogni fase. Le righe sotto dicono quanti di quei punti sono persi.',
       rows: (k, R) => {
         const e = k.errors.lostRate;
         const er = R.errors.lostRate;
@@ -250,43 +277,67 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
           phase(0, 'Perso nei Primi 4 colpi', 'entro 4 colpi', ' · risposta e +1'),
           phase(1, 'Perso in Costruzione · 5–8 colpi', 'entro 5-8 colpi'),
           phase(2, 'Perso in Rally · 9+ colpi', 'a 9+ colpi'),
-          withBar(withDelta(row('Errori gratuiti ogni 100 punti', 'doppi falli esclusi', ue == null ? '–' : fmt(ue, 1)), ue, freeErrorsPer100(R), false, 1), (ue || 0) * 3, RED),
+          withBar(withDelta(row('Errori gratuiti sui punti giocati', 'doppi falli esclusi', ue == null ? '–' : `${fmt(ue, 1)}%`), ue, freeErrorsPer100(R), false, 1), (ue || 0) * 3, RED),
           side('Errore in attacco', k.errors.attLost, R.errors.attLost, 'in attacco'),
           side('Errori in difesa', k.errors.difLost, R.errors.difLost, 'in difesa'),
         ];
       },
       foot: k => {
-        const matches = isTrend ? series.filter(m => m.errors.ctxPoints > 0).length : k.errors.ctxPoints > 0 ? 1 : 0;
-        return 'Errori ÷ punti della fase (doppi falli esclusi). Attacco e difesa vengono dalla scelta facoltativa sull’esito del punto.'
-          + ` Contesto attacco/difesa registrato su ${k.errors.ctxPoints} punti su ${k.n} in ${plural(matches, 'partita', 'partite')}.`;
+        // The matches with points closed in a phase: the ones the rows are computed on.
+        const phasePoints = (m: ConsistencyKpis) => m.errors.lostRate.some(r => r.n > 0);
+        const matches = isTrend ? series.filter(phasePoints).length : phasePoints(k) ? 1 : 0;
+        return `Percentuale errori su punti chiusi in ogni fase, su ${plural(matches, 'partita', 'partite')}.`;
       } },
     { key: 'hold', num: '3', name: 'Tenuta dello scambio', mainLabel: 'Punti vinti negli scambi lunghi (9+)',
+      caption: trend => `${trend ? 'Media punti vinti' : 'Punti vinti'} negli scambi lunghi (9+) (doppi falli esclusi)`,
+      empty: NONE,
+      noChart: 'Nessuno scambio a 9+ colpi',
       val: k => k.hold.long.v, dec: 0, unit: '%', higherBetter: true, eps: 1, scale: '% vinti negli scambi 9+',
-      rows: (k, R) => [
-        withBar(withDelta(row('Vinti in costruzione · 5–8', `${nText(k.hold.mid)} punti`, pctText(k.hold.mid)), k.hold.mid.v, R.hold.mid.v, true), k.hold.mid.v, GREEN),
-        withBar(withDelta(row('Risposte in campo', `${nText(k.hold.retIn)} punti in risposta`, pctText(k.hold.retIn)), k.hold.retIn.v, R.hold.retIn.v, true), k.hold.retIn.v, GREEN),
-        withBar(withDelta(row('Resa dell’attacco', `${nText(k.hold.attWin)} attacchi`, pctText(k.hold.attWin)), k.hold.attWin.v, R.hold.attWin.v, true), k.hold.attWin.v, GREEN),
-      ],
-      foot: (k, g) => `Calcolato su ${plural(k.hold.long.n, 'scambio', 'scambi')} da 9 colpi in su${on(g(m => m.hold.long.n > 0), ', giocati in')}.` },
-    { key: 'plus1', num: '4', name: 'Pattern dopo il servizio', mainLabel: 'Punti vinti entro servizio +1',
-      val: k => k.plus1.all.within, dec: 0, unit: '%', higherBetter: true, eps: 1, scale: '% vinti entro il +1',
+      rows: (k, R) => {
+        // "x … su y …"; with y = 0 the value is "Nessuno" and the sub says there were no points.
+        // A value of 0% or "Nessuno": only the grey track, no coloured part.
+        const counted = (label: string, o: CountRate, ro: CountRate, sub: string, none: string) => {
+          const r = withDelta(row(label, o.n ? sub : none, o.n ? pctText(o) : NONE), o.n ? o.v : null, ro.n ? ro.v : null, true);
+          return o.n && o.v ? withBar(r, o.v, GREEN) : { ...r, bar: { pct: 0, color: GREEN } };
+        };
+        const { mid, long, retIn, attWin } = k.hold;
+        return [
+          counted('Vinti in costruzione · 5–8 colpi', mid, R.hold.mid,
+            `${plural(mid.hits, 'vinto', 'vinti')} su ${plural(mid.n, 'punto chiuso', 'punti chiusi')} entro 5-8 colpi`, 'nessun punto chiuso entro 5-8 colpi'),
+          counted('Vinti in rally · 9+ colpi', long, R.hold.long,
+            `${plural(long.hits, 'vinto', 'vinti')} su ${plural(long.n, 'punto chiuso', 'punti chiusi')} a 9+ colpi`, 'nessun punto chiuso a 9+ colpi'),
+          counted('Risposte in campo', retIn, R.hold.retIn,
+            `${plural(retIn.hits, 'risposta in campo', 'risposte in campo')} su ${plural(retIn.n, 'punto in risposta', 'punti in risposta')}`, 'nessun punto in risposta'),
+          counted('Resa dell’attacco', attWin, R.hold.attWin,
+            `${plural(attWin.hits, 'vinto in attacco', 'vinti in attacco')} su ${plural(attWin.n, 'attacco', 'attacchi')}`, 'nessun attacco'),
+        ];
+      },
+      // y = all the matches of the window (1 for a single match), not only those with a 9+ rally.
+      foot: k => `Calcolato su ${plural(k.hold.long.n, 'scambio', 'scambi')} da 9 colpi in su, giocati in ${plural(isTrend ? series.length : 1, 'partita', 'partite')}.` },
+    { key: 'plus1', num: '4', name: 'Pattern dopo il servizio', mainLabel: 'Percentuale punti vinti entro servizio + 1',
+      val: k => k.plus1.all.within, dec: 0, unit: '%', higherBetter: true, eps: 1, scale: '% vinti entro il +1 su totale punti al servizio',
       stack: k => {
+        // The 4 parts add up to the points on serve (double faults excluded): won with 1–2 shots, won with 3, lost
+        // with 3 (any outcome), everything else.
         const a = k.plus1.all;
         const n = a.n || 1;
-        const rest = a.n ? n - a.unret - a.w3 - a.e3 : 0;
+        const rest = a.n ? n - a.unret - a.w3 - a.l3 : 0;
         return [
           { label: 'Ace o non risposto', v: (a.unret * 100) / n, color: '#0B2A5B' },
           { label: 'Vinto al +1', v: (a.w3 * 100) / n, color: '#2F8F3E' },
-          { label: 'Errore al +1', v: (a.e3 * 100) / n, color: '#E2554F' },
-          { label: 'Lo scambio continua', v: (rest * 100) / n, color: '#C9D4E6' },
+          { label: 'Errore al +1', v: (a.l3 * 100) / n, color: '#E2554F' },
+          { label: 'Altri punti (scambio lungo o perso entro 2 colpi)', v: (rest * 100) / n, color: '#C9D4E6' },
         ];
       },
+      stackColon: true,
       rows: (k, R) => [
-        withDelta(row('Con la prima', `(${k.plus1.first.n}) punti`, k.plus1.first.n ? `${fmt(k.plus1.first.within)}%` : '–'), k.plus1.first.within, R.plus1.first.within, true),
-        withDelta(row('Con la seconda', `(${k.plus1.second.n}) punti`, k.plus1.second.n ? `${fmt(k.plus1.second.within)}%` : '–'), k.plus1.second.within, R.plus1.second.within, true),
-        withDelta(row('Errori al +1', 'punti persi al 3° colpo con errore gratuito', k.plus1.all.n ? `${fmt(k.plus1.all.err3)}%` : '–'), k.plus1.all.err3, R.plus1.all.err3, false),
+        // x = points won within the +1, y = points on serve with that serve (won and lost): x ÷ y is the value.
+        withDelta(row('Con la prima', wonOnServe(k.plus1.first, 'prima'), k.plus1.first.n ? `${fmt(k.plus1.first.within)}%` : '–'), k.plus1.first.within, R.plus1.first.within, true),
+        withDelta(row('Con la seconda', wonOnServe(k.plus1.second, 'seconda'), k.plus1.second.n ? `${fmt(k.plus1.second.within)}%` : '–'), k.plus1.second.within, R.plus1.second.within, true),
+        withDelta(row('Errori al +1', `${plural(k.plus1.all.l3, 'punto perso', 'punti persi')} al 3° colpo su ${plural(k.plus1.all.n, 'punto al servizio', 'punti al servizio')}`,
+          k.plus1.all.n ? `${fmt(k.plus1.all.lost3)}%` : '–'), k.plus1.all.lost3, R.plus1.all.lost3, false),
       ],
-      foot: (k, g) => `Su ${plural(k.plus1.all.n, 'punto', 'punti')} al servizio${on(g(m => m.plus1.all.n > 0), 'in')}, doppi falli esclusi (sono nel KPI 1).` },
+      foot: (k, g) => `Su ${plural(k.plus1.all.n, 'punto', 'punti')} al servizio${on(g(m => m.plus1.all.n > 0), 'in')}, doppi falli esclusi.` },
     { key: 'press', num: '5', name: 'Score pressure', mainLabel: 'Punti vinti sotto pressione vs punti normali',
       val: k => k.press.d.won, dec: 0, unit: ' pt', higherBetter: true, eps: 1, signed: true, scale: 'pt di scarto vs punti normali',
       rows: (k, R) => {
@@ -325,10 +376,11 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
 
   return defs.map(d => {
     const cur = d.val(K);
-    const show = (v: number | null | undefined) => v == null ? '–' : `${d.signed ? fmtSigned(v, d.dec) : fmt(v, d.dec)}${d.unit}`;
+    const show = (v: number | null | undefined) => v == null ? d.empty ?? '–' : `${d.signed ? fmtSigned(v, d.dec) : fmt(v, d.dec)}${d.unit}`;
     const frequencyOf = (v: number | null | undefined) => d.frequency ? perGameFrequency(v)?.text ?? null : null;
     let chip: KpiCardModel['chip'];
     let spark: KpiCardModel['spark'];
+    let sparkEmpty: string | undefined;
     if (isTrend) {
       const values = series.map(d.val);
       const last = values.at(-1);
@@ -338,8 +390,10 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
       const lastText = d.frequency ? (lastFrequency ?? '–').replace(/^./, c => c.toLowerCase()).replace(/(ogni \d+) game$/, '$1') : show(last);
       chip = { text: `ultima ${lastText}`, tone: tone(last != null && cur != null ? last - cur : null, d.higherBetter, d.eps) };
       // The chart shows the raw values (KPI 1: double faults per game with 2 decimals, not the frequency).
+      // No match with a value: no chart (its scale, average line and last point would be made up).
       const pct = d.unit === '%';
-      spark = { values, label: `Andamento di ${d.mainLabel.toLowerCase()} nelle ultime ${values.length} partite`, scale: d.scale,
+      if (values.every(v => v == null)) sparkEmpty = d.noChart ?? 'Nessun dato nel periodo';
+      else spark = { values, label: `Andamento di ${d.mainLabel.toLowerCase()} nelle ultime ${values.length} partite`, scale: d.scale,
         options: { pct, unitShort: pct ? '%' : '', signed: !!d.signed, dec: d.dec, hb: d.higherBetter },
         ...lastFrequency ? { lastDetail: lastFrequency } : {} };
     } else {
@@ -362,7 +416,11 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
     const explained = frequencyOf(cur);
     return {
       key: d.key, num: d.num, name: d.name, mainLabel: d.mainLabel, main: show(cur),
-      ...explained ? { mainUnit: explained } : {}, chip, spark, stack,
+      ...d.caption ? { mainCaption: d.caption(isTrend) } : {},
+      ...explained ? { mainUnit: explained } : {}, chip, spark, ...sparkEmpty ? { sparkEmpty } : {}, stack,
+      ...stack && d.stackTitle ? { stackTitle: d.stackTitle(K) } : {},
+      ...stack && d.stackNote ? { stackNote: d.stackNote } : {},
+      ...stack && d.stackColon ? { stackColon: true } : {},
       rows: rows.map(({ num: _num, hb: _hb, eps: _eps, ...r }) => r), foot: d.foot(K, games),
     };
   });

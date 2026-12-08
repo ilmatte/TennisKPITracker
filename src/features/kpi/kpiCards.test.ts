@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { computeKpis, computeWindow, type ConsistencyKpis } from './consistencyKpis';
 import { buildCards, buildHero, buildHeroInfo, heroTrend, type CardRow, type CardsInput, type KpiCardModel } from './kpiCards';
 import { KPI_COPY } from './kpiCopy';
+import { computeTrendChart } from './trendChart';
 import { detectPatterns } from './detectPatterns';
 import { deriveContext } from './kpiPoints';
 import { scoredGames, testMatch, type PointSpec } from './testFixtures';
@@ -93,9 +94,9 @@ describe('KPI cards · "ultima" chip on every row (trend)', () => {
   it('KPI 2: lost points by phase, bars without the ×3 factor, free errors still ×3, "Mai" for an empty phase', () => {
     const c = card(trend([M1, M2]), 'errors');
     expect(c.name).toBe('Errore · Punto perso');
-    expect(c.mainLabel).toBe('Punti persi ogni 100 giocati');
-    // m1 + m2: 12 points, none a double fault, 4 lost → 33,3 per 100.
-    expect(c.main).toBe('33,3');
+    expect(c.mainLabel).toBe('Percentuale punti persi sui punti giocati');
+    // m1 + m2: 12 points, none a double fault, 4 lost → 33,3%.
+    expect(c.main).toBe('33,3%');
     const first = c.rows.find(r => r.label === 'Perso nei Primi 4 colpi')!;
     expect(first.sub).toBe('4 persi su 4 punti chiusi entro 4 colpi · risposta e +1');
     expect(first.value).toBe('100%');
@@ -105,9 +106,9 @@ describe('KPI cards · "ultima" chip on every row (trend)', () => {
     expect(build.value).toBe('0%');
     const rally = c.rows.find(r => r.label === 'Perso in Rally · 9+ colpi')!;
     expect(rally.sub).toBe('0 persi su 1 punto chiuso a 9+ colpi');
-    // 4 free errors on 12 points: 33,3 per 100, bar 33,3 × 3 clamped to 100.
-    const ue = c.rows.find(r => r.label === 'Errori gratuiti ogni 100 punti')!;
-    expect(ue.value).toBe('33,3');
+    // 4 free errors on 12 points: 33,3%, bar 33,3 × 3 clamped to 100.
+    const ue = c.rows.find(r => r.label === 'Errori gratuiti sui punti giocati')!;
+    expect(ue.value).toBe('33,3%');
     expect(ue.bar?.pct).toBe(100);
     expect(c.rows.find(r => r.label === 'Errore in attacco')).toMatchObject({ value: 'Mai', delta: { text: 'ultima Mai', tone: 'neutral' } });
     expect(c.rows.find(r => r.label === 'Errori in difesa')?.value).toBe('Mai');
@@ -133,7 +134,7 @@ describe('KPI cards · "ultima" chip on every row (trend)', () => {
     expect(card(trend([M3]), 'errors').stack?.map(s => s.label)).toEqual(['Primi 4 colpi', 'Costruzione']);
   });
 
-  it('KPI 2: attack and defence are lost points with that context ÷ all the points; the note counts the matches with context', () => {
+  it('KPI 2: attack and defence are lost points with that context ÷ all the points; the note counts the matches the rows use', () => {
     const A = (won: boolean, context: 'attack' | 'defense'): PointSpec => ({ serving: true, won, shots: 6, context });
     const withContext = pointsOf([[A(false, 'attack'), A(true, 'attack'), A(false, 'defense'), W(), W(), W(), W(), W(), W(), W()]]);
     const series = [computeKpis(M1), computeKpis(withContext)];
@@ -142,7 +143,9 @@ describe('KPI cards · "ultima" chip on every row (trend)', () => {
     // 1 attack lost and 1 defence lost on 16 points.
     expect(c.rows.find(r => r.label === 'Errore in attacco')).toMatchObject({ value: '6%', sub: '1 punto perso in attacco su 16 punti giocati' });
     expect(c.rows.find(r => r.label === 'Errori in difesa')?.value).toBe('6%');
-    expect(c.foot).toBe('Errori ÷ punti della fase (doppi falli esclusi). Attacco e difesa vengono dalla scelta facoltativa sull’esito del punto. Contesto attacco/difesa registrato su 3 punti su 16 in 1 partita.');
+    expect(c.foot).toBe('Percentuale errori su punti chiusi in ogni fase, su 2 partite.');
+    expect(c.stackTitle).toBe('Durata dei punti · su 16 punti giocati');
+    expect(c.stackNote).toBe('Quota dei punti chiusi in ogni fase. Le righe sotto dicono quanti di quei punti sono persi.');
   });
 
   it('leaves the main value, its chip and the mini chart as they were', () => {
@@ -174,8 +177,8 @@ describe('KPI cards · notes count the matches with data (trend)', () => {
     const cards = trend([M1, M2, M3]);
     // One service game per match, no double fault.
     expect(card(cards, 'serve').foot).toBe('0 doppi falli in 3 game al servizio (tie-break esclusi) su 3 partite.');
-    // Only m2 has a rally of 9+ shots.
-    expect(card(cards, 'hold').foot).toBe('Calcolato su 1 scambio da 9 colpi in su, giocati in 1 partita.');
+    // Only m2 has a rally of 9+ shots; the note counts all the matches of the window.
+    expect(card(cards, 'hold').foot).toBe('Calcolato su 1 scambio da 9 colpi in su, giocati in 3 partite.');
     expect(card(cards, 'plus1').foot).toMatch(/^Su \d+ punti al servizio in 3 partite, doppi falli esclusi/);
   });
 
@@ -284,9 +287,9 @@ describe('Trend charts · unit and direction of every card', () => {
     const cards = trend([M1, M2, M3]);
     const of = (key: KpiCardModel['key']) => { const sp = card(cards, key).spark!; return [sp.scale, sp.options]; };
     expect(of('serve')).toEqual(['doppi falli per game', { pct: false, unitShort: '', signed: false, dec: 2, hb: false }]);
-    expect(of('errors')).toEqual(['punti persi ogni 100 giocati', { pct: false, unitShort: '', signed: false, dec: 1, hb: false }]);
+    expect(of('errors')).toEqual(['% punti persi sui punti giocati', { pct: true, unitShort: '%', signed: false, dec: 1, hb: false }]);
     expect(of('hold')).toEqual(['% vinti negli scambi 9+', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
-    expect(of('plus1')).toEqual(['% vinti entro il +1', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
+    expect(of('plus1')).toEqual(['% vinti entro il +1 su totale punti al servizio', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
     expect(of('press')).toEqual(['pt di scarto vs punti normali', { pct: false, unitShort: '', signed: true, dec: 0, hb: true }]);
     expect(of('psych')).toEqual(['% punti puliti dopo un errore', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
     const series = [M1, M2, M3].map(computeKpis);
@@ -297,5 +300,40 @@ describe('Trend charts · unit and direction of every card', () => {
   it('a missing value (no 9+ rally) stays null in the series', () => {
     // Only m2 has a rally of 9+ shots.
     expect(card(trend([M1, M2, M3]), 'hold').spark?.values).toEqual([null, 100, null]);
+  });
+
+  it('matches without a 9+ rally get no point; with none in the window, a text replaces the chart', () => {
+    const c = computeTrendChart([null, 100, null, 50], ['1', '2', '3', '4'], { pct: true, unitShort: '%', dec: 0, hb: true });
+    // Points only for the 2 matches with a value: one dot (100%) and the last point (50%).
+    expect(c.dots?.match(/M/g)).toHaveLength(1);
+    expect(c.last.label).toBe('50%');
+    const empty = card(trend([M1, M3]), 'hold');
+    expect(empty.spark).toBeUndefined();
+    expect(empty.sparkEmpty).toBe('Nessuno scambio a 9+ colpi');
+    expect(card(trend([M1, M2, M3]), 'hold').sparkEmpty).toBeUndefined();
+  });
+});
+
+describe('KPI 3 and KPI 4 · counts in the rows', () => {
+  const cards = trend([M1, M2, M3]);
+
+  it('KPI 3: "Media" caption, x su y rows, "Nessuno" with no points', () => {
+    const c = card(cards, 'hold');
+    expect(c.mainCaption).toBe('Media punti vinti negli scambi lunghi (9+) (doppi falli esclusi)');
+    expect(c.chip.text).toBe('ultima Nessuno');
+    expect(c.rows.map(r => r.label)).toEqual(['Vinti in costruzione · 5–8 colpi', 'Vinti in rally · 9+ colpi', 'Risposte in campo', 'Resa dell’attacco']);
+    expect(rowOf(cards, 'hold', 'Vinti in rally · 9+ colpi')).toMatchObject({ sub: '1 vinto su 1 punto chiuso a 9+ colpi', value: '100%', delta: { text: 'ultima Nessuno' } });
+    expect(rowOf(cards, 'hold', 'Resa dell’attacco')).toMatchObject({ sub: 'nessun attacco', value: 'Nessuno' });
+    const one = buildCards({ view: 'match', k: computeKpis(M3), ref: computeKpis(M3), series: [], refSeries: [] });
+    expect(card(one, 'hold')).toMatchObject({ main: 'Nessuno', mainCaption: 'Punti vinti negli scambi lunghi (9+) (doppi falli esclusi)' });
+  });
+
+  it('KPI 4: "Errori al +1" counts every point lost at the 3rd shot, not only free errors', () => {
+    const forced = pointsOf([[{ serving: true, won: false, type: 'lose', shots: 3 }, W(2), W(), W()]]);
+    const k = computeKpis(forced);
+    expect(k.plus1.all).toMatchObject({ e3: 0, l3: 1, lost3: 25 });
+    const c = card(buildCards({ view: 'match', k, ref: k, series: [], refSeries: [] }), 'plus1');
+    expect(c.rows.at(-1)).toMatchObject({ sub: '1 punto perso al 3° colpo su 4 punti al servizio', value: '25%' });
+    expect(c.stack?.map(s => s.text)).toEqual(['25%', '0%', '25%', '50%']);
   });
 });
