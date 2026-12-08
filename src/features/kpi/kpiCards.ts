@@ -194,13 +194,16 @@ export function buildHero({ view, k, ref, series, refSeries }: CardsInput): Hero
 const NEVER = 'Mai';
 /** Value of a KPI 3 value or row with no points: also in the "ultima" chip. */
 const NONE = 'Nessuno';
+/** Same, for a feminine noun (KPI 5: "Prime in campo", "Palle break salvate"...). */
+const NONE_F = 'Nessuna';
+const EMPTY_WORDS: readonly string[] = [NEVER, NONE, NONE_F];
 
 const TONE_WORDS: Record<Tone, string> = { good: 'meglio del periodo', bad: 'peggio del periodo', neutral: 'in linea con il periodo' };
 
 /** "ultima X" chip of a trend row: the row on the last match vs the row on the window, with the row's direction and
  *  threshold. Grey when either value is missing or the row has no better direction. */
 function lastChip(agg: BuiltRow, last: BuiltRow): NonNullable<CardRow['delta']> {
-  if (last.value === NEVER || last.value === NONE) return { text: `ultima ${last.value}`, tone: 'neutral', ariaLabel: `Ultima partita: ${last.value.toLowerCase()}` };
+  if (EMPTY_WORDS.includes(last.value)) return { text: `ultima ${last.value}`, tone: 'neutral', ariaLabel: `Ultima partita: ${last.value.toLowerCase()}` };
   const missing = last.num == null || last.value === '–';
   const text = `ultima ${missing ? '–' : last.value}`;
   if (missing) return { text, tone: 'neutral', ariaLabel: 'Ultima partita: dato non disponibile' };
@@ -222,8 +225,10 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
   };
   const withBar = (r: BuiltRow, v: number | null | undefined, color: string): BuiltRow =>
     ({ ...r, bar: { pct: Math.max(2, Math.min(100, v || 0)), color } });
-  const situation = (label: string, o: SituationStat, ro: SituationStat) =>
-    withDelta(row(label, `(${o.n}) punti`, o.n ? `${fmt(o.v)}%` : '–'), o.n ? o.v : null, ro.n ? ro.v : null, true, 0, 2);
+  /** KPI 5 situation: "x punti vinti su y"; with no point the value is "Nessuno" / "Nessuna" (`none`). */
+  const situation = (label: string, o: SituationStat, ro: SituationStat, none = NONE) =>
+    withDelta(row(label, o.n ? `${plural(o.won, 'punto vinto', 'punti vinti')} su ${o.n}` : 'nessun punto', o.n ? `${fmt(o.v)}%` : none),
+      o.n ? o.v : null, ro.n ? ro.v : null, true, 0, 2);
   /** Trend: matches of the window with data for the KPI, "3 partite" (the matches that really count, not all the
    *  selected ones). Single match: null, the note is about that match. */
   const games = (has: (m: ConsistencyKpis) => boolean) => isTrend ? plural(series.filter(has).length, 'partita', 'partite') : null;
@@ -341,22 +346,24 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
       ],
       foot: (k, g) => `Su ${plural(k.plus1.all.n, 'punto', 'punti')} al servizio${on(g(m => m.plus1.all.n > 0), 'in')}, doppi falli esclusi.` },
     { key: 'press', num: '5', name: 'Score pressure', mainLabel: 'Punti vinti sotto pressione vs punti normali',
-      val: k => k.press.d.won, dec: 0, unit: ' pt', higherBetter: true, eps: 1, signed: true, scale: 'pt di scarto vs punti normali',
+      val: k => k.press.d.won, dec: 0, unit: ' pt', higherBetter: true, eps: 1, signed: true, scale: 'scarto percentuale punti vinti: pressione − normali',
+      empty: NONE,
       rows: (k, R) => {
         const d = k.press.d;
         return [
-          nv(row('Prime in campo', 'scarto pressione − base', d.first == null ? '–' : `${fmtSigned(d.first)} pt`), d.first, true, 1),
-          nv(row('Doppi falli ogni 100 servizi', 'scarto pressione − base', fmtSigned(d.df)), d.df, false, 1),
-          nv(row('Errori gratuiti ogni 100 punti', 'scarto pressione − base', fmtSigned(d.ue)), d.ue, false, 1),
-          nv(row('Lunghezza media dello scambio', 'scarto pressione − base', d.len == null ? '–' : `${fmtSigned(d.len, 1)} colpi`), d.len, null),
+          nv(row('Prime in campo', 'scarto: pressione − normali', d.first == null ? NONE_F : `${fmtSigned(d.first)} pt`), d.first, true, 1),
+          nv(row('Doppi falli ogni 100 servizi', 'scarto: pressione − normali', d.df == null ? NONE : fmtSigned(d.df)), d.df, false, 1),
+          nv(row('Errori gratuiti ogni 100 punti', 'scarto: pressione − normali', d.ue == null ? NONE : fmtSigned(d.ue)), d.ue, false, 1),
+          nv(row('Lunghezza media dello scambio', 'scarto: pressione − normali', d.len == null ? NONE_F : `${fmtSigned(d.len, 1)} colpi`), d.len, null),
           situation('A 30-30', k.press.sit.s3030, R.press.sit.s3030),
-          situation('Parità / punto decisivo', k.press.sit.deuce, R.press.sit.deuce),
-          situation('Palle break salvate', k.press.sit.bpC, R.press.sit.bpC),
-          situation('Palle break trasformate', k.press.sit.bpF, R.press.sit.bpF),
+          situation('40-40 / punto decisivo', k.press.sit.deuce, R.press.sit.deuce),
+          situation('Palle break salvate', k.press.sit.bpC, R.press.sit.bpC, NONE_F),
+          situation('Palle break trasformate', k.press.sit.bpF, R.press.sit.bpF, NONE_F),
           situation('Tie-break · punti vinti', k.press.sit.tb, R.press.sit.tb),
         ];
       },
-      foot: (k, g) => `Pressione: ${plural(k.press.p.n, 'punto', 'punti')}${on(g(m => m.press.p.n > 0), 'in')} (30-30, parità, palla break, tie-break). Base: ${plural(k.press.base.n, 'punto', 'punti')}${on(g(m => m.press.base.n > 0), 'in')}. I valori del servizio qui sono solo scarti: i livelli assoluti sono nel KPI 1.` },
+      // "In y partite": all the matches of the window (1 for a single match), as in KPI 3.
+      foot: k => `Su ${plural(isTrend ? series.length : 1, 'partita', 'partite')}, ${plural(k.press.p.n, 'punto', 'punti')} sotto pressione (30-30, 40-40, palla break, tie-break) vs ${plural(k.press.base.n, 'punto normale', 'punti normali')}` },
     { key: 'psych', num: '6', name: 'Psicologia', mainLabel: 'Punti puliti subito dopo un errore',
       val: k => k.psych.after.v, dec: 0, unit: '%', higherBetter: true, eps: 1, scale: '% punti puliti dopo un errore',
       rows: (k, R, one) => {

@@ -117,7 +117,7 @@ export const KPI_COPY: Record<KpiCardModel['key'], KpiCopy> = {
   },
   press: {
     main: {
-      how: '% di punti vinti sotto pressione − % di punti vinti nei punti normali. Sotto pressione: 30-30, parità o punto decisivo, palla break (a favore o contro) e tutti i punti del tie-break, valutati sul punteggio prima del punto.',
+      how: '% di punti vinti sotto pressione − % di punti vinti nei punti normali. Sotto pressione: 30-30, 40-40 o punto decisivo, palla break (a favore o contro) e tutti i punti del tie-break, valutati sul punteggio prima del punto.',
       meaning: 'Più alto è meglio. Vicino a zero o positivo: {nome} gioca i punti importanti come gli altri. Molto negativo: il punteggio pesa sulle scelte.',
     },
     rows: {
@@ -141,7 +141,7 @@ export const KPI_COPY: Record<KpiCardModel['key'], KpiCopy> = {
         how: 'Punti vinti ÷ punti giocati sul 30-30.',
         meaning: 'Più alto è meglio: è il punto che decide chi va a palla game.',
       },
-      'Parità / punto decisivo': {
+      '40-40 / punto decisivo': {
         how: 'Punti vinti ÷ punti giocati in parità (40-40 e le parità successive, non i vantaggi) o sul punto decisivo.',
         meaning: 'Più alto è meglio.',
       },

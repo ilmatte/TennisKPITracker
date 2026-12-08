@@ -253,7 +253,7 @@ exports[`KPI cards · single match (unchanged) > rows keep the "vs media" gap wh
       "text": "−18 vs media",
       "tone": "bad",
     },
-    "foot": "Pressione: 2 punti (30-30, parità, palla break, tie-break). Base: 4 punti. I valori del servizio qui sono solo scarti: i livelli assoluti sono nel KPI 1.",
+    "foot": "Su 1 partita, 2 punti sotto pressione (30-30, 40-40, palla break, tie-break) vs 4 punti normali",
     "key": "press",
     "main": "±0 pt",
     "mainLabel": "Punti vinti sotto pressione vs punti normali",
@@ -262,22 +262,22 @@ exports[`KPI cards · single match (unchanged) > rows keep the "vs media" gap wh
     "rows": [
       {
         "label": "Prime in campo",
-        "sub": "scarto pressione − base",
+        "sub": "scarto: pressione − normali",
         "value": "−25 pt",
       },
       {
         "label": "Doppi falli ogni 100 servizi",
-        "sub": "scarto pressione − base",
+        "sub": "scarto: pressione − normali",
         "value": "±0",
       },
       {
         "label": "Errori gratuiti ogni 100 punti",
-        "sub": "scarto pressione − base",
+        "sub": "scarto: pressione − normali",
         "value": "±0",
       },
       {
         "label": "Lunghezza media dello scambio",
-        "sub": "scarto pressione − base",
+        "sub": "scarto: pressione − normali",
         "value": "+1,5 colpi",
       },
       {
@@ -286,13 +286,13 @@ exports[`KPI cards · single match (unchanged) > rows keep the "vs media" gap wh
           "tone": "bad",
         },
         "label": "A 30-30",
-        "sub": "(1) punti",
+        "sub": "0 punti vinti su 1",
         "value": "0%",
       },
       {
-        "label": "Parità / punto decisivo",
-        "sub": "(0) punti",
-        "value": "–",
+        "label": "40-40 / punto decisivo",
+        "sub": "nessun punto",
+        "value": "Nessuno",
       },
       {
         "delta": {
@@ -300,18 +300,18 @@ exports[`KPI cards · single match (unchanged) > rows keep the "vs media" gap wh
           "tone": "neutral",
         },
         "label": "Palle break salvate",
-        "sub": "(1) punti",
+        "sub": "1 punto vinto su 1",
         "value": "100%",
       },
       {
         "label": "Palle break trasformate",
-        "sub": "(0) punti",
-        "value": "–",
+        "sub": "nessun punto",
+        "value": "Nessuna",
       },
       {
         "label": "Tie-break · punti vinti",
-        "sub": "(0) punti",
-        "value": "–",
+        "sub": "nessun punto",
+        "value": "Nessuno",
       },
     ],
     "spark": undefined,

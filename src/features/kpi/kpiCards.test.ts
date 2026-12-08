@@ -78,9 +78,10 @@ describe('KPI cards · "ultima" chip on every row (trend)', () => {
     expect(r2.delta).toMatchObject({ text: 'ultima 1', tone: 'good' });
   });
 
-  it('a value missing in the last match (no tie-break) shows "ultima –" in grey', () => {
+  it('a value missing in the last match (no tie-break) shows "ultima Nessuno" in grey', () => {
     const r = rowOf(cards, 'press', 'Tie-break · punti vinti');
-    expect(r.delta).toEqual({ text: 'ultima –', tone: 'neutral', ariaLabel: 'Ultima partita: dato non disponibile' });
+    expect(r).toMatchObject({ value: 'Nessuno', sub: 'nessun punto' });
+    expect(r.delta).toEqual({ text: 'ultima Nessuno', tone: 'neutral', ariaLabel: 'Ultima partita: nessuno' });
   });
 
   it('follows the last match of the window', () => {
@@ -290,7 +291,7 @@ describe('Trend charts · unit and direction of every card', () => {
     expect(of('errors')).toEqual(['% punti persi sui punti giocati', { pct: true, unitShort: '%', signed: false, dec: 1, hb: false }]);
     expect(of('hold')).toEqual(['% vinti negli scambi 9+', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
     expect(of('plus1')).toEqual(['% vinti entro il +1 su totale punti al servizio', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
-    expect(of('press')).toEqual(['pt di scarto vs punti normali', { pct: false, unitShort: '', signed: true, dec: 0, hb: true }]);
+    expect(of('press')).toEqual(['scarto percentuale punti vinti: pressione − normali', { pct: false, unitShort: '', signed: true, dec: 0, hb: true }]);
     expect(of('psych')).toEqual(['% punti puliti dopo un errore', { pct: true, unitShort: '%', signed: false, dec: 0, hb: true }]);
     const series = [M1, M2, M3].map(computeKpis);
     const hero = buildHero({ view: 'trend', k: computeWindow([M1, M2, M3]), ref: series[0], series, refSeries: series });
