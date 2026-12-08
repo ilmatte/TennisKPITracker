@@ -21,7 +21,7 @@ exports[`KPI cards · single match (unchanged) > rows keep the "vs media" gap wh
           "tone": "bad",
         },
         "label": "Prime in campo",
-        "sub": "su 6 punti al servizio",
+        "sub": "4 su 6 punti al servizio",
         "value": "67%",
       },
       {
@@ -30,7 +30,7 @@ exports[`KPI cards · single match (unchanged) > rows keep the "vs media" gap wh
           "tone": "neutral",
         },
         "label": "Seconda sicura",
-        "sub": "su 2 seconde giocate",
+        "sub": "2 su 2 seconde giocate",
         "value": "100%",
       },
     ],

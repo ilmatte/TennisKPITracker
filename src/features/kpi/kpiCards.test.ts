@@ -214,9 +214,9 @@ describe('KPI 1 · double faults as a frequency', () => {
 
   it('labels the rows with the real denominators of the window', () => {
     const cards = trend([M1, M2, M3]);
-    expect(rowOf(cards, 'serve', 'Prime in campo').sub).toBe('su 18 punti al servizio');
-    expect(rowOf(cards, 'serve', 'Seconda sicura').sub).toBe('su 2 seconde giocate');
-    expect(rowOf(trend([M3]), 'serve', 'Seconda sicura').sub).toBe('su 2 seconde giocate');
+    expect(rowOf(cards, 'serve', 'Prime in campo').sub).toBe('16 su 18 punti al servizio');
+    expect(rowOf(cards, 'serve', 'Seconda sicura').sub).toBe('2 su 2 seconde giocate');
+    expect(rowOf(trend([M3]), 'serve', 'Seconda sicura').sub).toBe('2 su 2 seconde giocate');
   });
 });
 

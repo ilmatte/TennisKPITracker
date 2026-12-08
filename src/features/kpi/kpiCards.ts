@@ -238,8 +238,10 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
     { key: 'serve', num: '1', name: 'Servizio · Doppio fallo', mainLabel: 'Doppi falli per game di servizio',
       val: k => k.serve.dfGame, dec: 2, unit: '', higherBetter: false, eps: 0.05, frequency: true, scale: 'doppi falli per game',
       rows: (k, R) => [
-        withDelta(row('Prime in campo', `su ${plural(k.serve.first.n, 'punto', 'punti')} al servizio`, pctText(k.serve.first)), k.serve.first.v, R.serve.first.v, true),
-        withDelta(row('Seconda sicura', `su ${plural(k.serve.second.n, 'seconda giocata', 'seconde giocate')}`, pctText(k.serve.second)), k.serve.second.v, R.serve.second.v, true),
+        // x = first serves in (points on serve − second serves played), second serves in (second serves − double
+        // faults): the numerators of the two percentages.
+        withDelta(row('Prime in campo', `${k.serve.first.n - k.serve.second.n} su ${plural(k.serve.first.n, 'punto', 'punti')} al servizio`, pctText(k.serve.first)), k.serve.first.v, R.serve.first.v, true),
+        withDelta(row('Seconda sicura', `${k.serve.second.n - k.serve.dfN} su ${plural(k.serve.second.n, 'seconda giocata', 'seconde giocate')}`, pctText(k.serve.second)), k.serve.second.v, R.serve.second.v, true),
       ],
       foot: (k, g) => `${plural(k.serve.dfN, 'doppio fallo', 'doppi falli')} in ${k.serve.svcGames} game al servizio (tie-break esclusi)${on(g(m => m.serve.svcGames > 0), 'su')}.` },
     { key: 'errors', num: '2', name: 'Errore · Punto perso', mainLabel: 'Percentuale punti persi sui punti giocati',
