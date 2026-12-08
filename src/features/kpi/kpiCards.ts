@@ -279,7 +279,7 @@ export function buildCards(input: CardsInput): KpiCardModel[] {
           phase(0, 'Perso nei Primi 4 colpi', 'entro 4 colpi', ' · risposta e +1'),
           phase(1, 'Perso in Costruzione · 5–8 colpi', 'entro 5-8 colpi'),
           phase(2, 'Perso in Rally · 9+ colpi', 'a 9+ colpi'),
-          withBar(withDelta(row('Errori gratuiti sui punti giocati', 'doppi falli esclusi', ue == null ? '–' : `${fmt(ue, 1)}%`), ue, freeErrorsPer100(R), false, 1), (ue || 0) * 3, RED),
+          withBar(withDelta(row('Errori gratuiti sui punti giocati', `${k.errors.total} su ${k.errors.lostPer100.n} (doppi falli esclusi)`, ue == null ? '–' : `${fmt(ue, 1)}%`), ue, freeErrorsPer100(R), false, 1), (ue || 0) * 3, RED),
           side('Errore in attacco', k.errors.attLost, R.errors.attLost, 'in attacco'),
           side('Errori in difesa', k.errors.difLost, R.errors.difLost, 'in difesa'),
         ];

@@ -90,7 +90,7 @@ exports[`KPI cards · single match (unchanged) > rows keep the "vs media" gap wh
           "tone": "bad",
         },
         "label": "Errori gratuiti sui punti giocati",
-        "sub": "doppi falli esclusi",
+        "sub": "3 su 6 (doppi falli esclusi)",
         "value": "50%",
       },
       {
