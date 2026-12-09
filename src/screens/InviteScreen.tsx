@@ -3,7 +3,7 @@ import './BrandBar.css';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
-import { signInWithGoogle, signOut } from '../features/auth/signInWithGoogle';
+import { confirmSignOutDiscard, signInWithGoogle } from '../features/auth/signInWithGoogle';
 import { useSync } from '../sync/SyncContextDefinition';
 import { supabase } from '../services/supabase/client';
 import { logTechnicalDiagnostic, normalizeUiError } from '../services/uiMessages';
@@ -29,7 +29,7 @@ const INVALID: InvitationPreview = { status: 'invalid' };
  */
 export function InviteAcceptance() {
   const { user, loading: authLoading } = useAuth();
-  const { acceptInvitationAndSync } = useSync();
+  const { acceptInvitationAndSync, signOut } = useSync();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const invitationId = params.get('id');
@@ -81,7 +81,8 @@ export function InviteAcceptance() {
   async function login(selectAccount = false) {
     setError(null);
     try {
-      if (selectAccount) await signOut();
+      // Switching account removes the current family's data from the device, like any other sign-out.
+      if (selectAccount && !await signOut(confirmSignOutDiscard)) return;
       await signInWithGoogle({ selectAccount });
     } catch (cause) {
       logTechnicalDiagnostic('oauth-sign-in', cause);

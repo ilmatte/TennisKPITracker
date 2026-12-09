@@ -47,7 +47,7 @@ function syncValue(role: 'owner' | 'member' | null, overrides: Partial<SyncConte
   return {
     mapping: mapping(role), status: role ? 'synced' : 'signed-in-disabled', busy: false, error: null, conflicts: [],
     activate: vi.fn().mockResolvedValue(null), syncNow: vi.fn(), acceptInvitationAndSync: vi.fn(),
-    leaveFamily: vi.fn().mockResolvedValue(undefined), resolveConflict: vi.fn(), ...overrides,
+    leaveFamily: vi.fn().mockResolvedValue(undefined), signOut: vi.fn().mockResolvedValue(true), resolveConflict: vi.fn(), ...overrides,
   };
 }
 

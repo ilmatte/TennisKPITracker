@@ -3,9 +3,12 @@ import { supabase } from '../../services/supabase/client';
 import { useAuth } from './AuthContext';
 import './AuthStatus.css';
 import { logTechnicalDiagnostic, normalizeUiError } from '../../services/uiMessages';
+import { useSync } from '../../sync/SyncContextDefinition';
+import { confirmSignOutDiscard } from './signInWithGoogle';
 
 export default function AuthStatus() {
   const { user, loading } = useAuth();
+  const { signOut: signOutAndClear } = useSync();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -40,11 +43,7 @@ export default function AuthStatus() {
     setPending(true);
     setError(null);
     try {
-      const { error: signOutError } = await supabase.auth.signOut();
-      if (signOutError) {
-        logTechnicalDiagnostic('oauth-sign-out', signOutError);
-        setError(normalizeUiError('auth', signOutError));
-      }
+      await signOutAndClear(confirmSignOutDiscard);
     } catch (signOutError) {
       logTechnicalDiagnostic('oauth-sign-out', signOutError);
       setError(normalizeUiError('auth', signOutError));

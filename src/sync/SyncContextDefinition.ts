@@ -14,6 +14,12 @@ export interface SyncContextValue {
   acceptInvitationAndSync: (invitation: InvitationRef) => Promise<'needs-attention' | 'synced' | 'pending'>;
   /** A collaborator leaves the remote family: local data of the family is removed and the sync switched off. */
   leaveFamily: () => Promise<void>;
+  /**
+   * Signs out and, when the device is linked to a family, removes that family's local data. Changes not yet on the
+   * server (after a last sync attempt) are lost: `confirmDiscard` receives their count and may cancel (false).
+   * Resolves false when cancelled.
+   */
+  signOut: (confirmDiscard: (unsynced: number) => boolean) => Promise<boolean>;
   resolveConflict: (id: string, choice: 'local' | 'remote') => Promise<void>;
 }
 

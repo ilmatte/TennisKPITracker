@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../services/supabase/client';
 import { logTechnicalDiagnostic, normalizeUiError } from '../../services/uiMessages';
 import { useAuth } from './AuthContext';
+import { useSync } from '../../sync/SyncContextDefinition';
+import { confirmSignOutDiscard } from './signInWithGoogle';
 
 /** Profile button shown in the screen headers.
  *  - Logged out: generic profile icon, click starts the Google login.
@@ -11,6 +13,7 @@ import { useAuth } from './AuthContext';
  *  Positioning comes from `className` (the parent must be `position: relative`). */
 export function ProfileButton({ className = '' }: { className?: string }) {
   const { user, loading } = useAuth();
+  const { signOut: signOutAndClear } = useSync();
   const navigate = useNavigate();
   const [pending, setPending] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -47,9 +50,7 @@ export function ProfileButton({ className = '' }: { className?: string }) {
     setPending(true);
     setError(null);
     try {
-      const { error: signOutError } = await supabase.auth.signOut();
-      if (signOutError) throw signOutError;
-      setMenuOpen(false);
+      if (await signOutAndClear(confirmSignOutDiscard)) setMenuOpen(false);
     } catch (cause) {
       logTechnicalDiagnostic('oauth-sign-out', cause);
       setError(normalizeUiError('auth', cause));

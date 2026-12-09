@@ -21,6 +21,7 @@ import { logTechnicalDiagnostic, normalizeUiError } from '../services/uiMessages
 import { supabase } from '../services/supabase/client';
 import { leaveFamily as leaveRemoteFamily, listMyInvitations, type InvitationRef } from '../features/families/familySharingApi';
 import { readPendingInviteToken } from '../features/families/inviteLink';
+import { signOut as signOutOfSupabase } from '../features/auth/signInWithGoogle';
 
 const EMPTY_CONFLICTS: SyncConflict[] = [];
 
@@ -254,6 +255,26 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     setActionError(null);
   }, [activeFamily, user]);
 
+  const signOutAccount = useCallback(async (confirmDiscard: (unsynced: number) => boolean): Promise<boolean> => {
+    const stored = await readSyncMapping();
+    // Data downloaded from (or sent to) a family must not stay on the device for whoever uses it next. A workspace
+    // that was never linked to a family holds only this device's own local data, which stays.
+    const linkedFamily = stored?.remote_family_id ? activeFamily : null;
+    if (linkedFamily) {
+      // Last chance to send the pending changes, so that they are not lost with the local data.
+      if (stored?.enabled && stored.user_id === user?.id && isOnline()) {
+        try { await performSync(false); } catch (cause) { logTechnicalDiagnostic('sync-before-sign-out', cause); }
+      }
+      const pending = await db.syncQueue.where('family_id').equals(linkedFamily.id).count();
+      const openConflicts = await db.syncConflicts.where('family_id').equals(linkedFamily.id)
+        .filter(conflict => conflict.status === 'unresolved').count();
+      if (pending + openConflicts > 0 && !confirmDiscard(pending + openConflicts)) return false;
+    }
+    await signOutOfSupabase();
+    if (linkedFamily) await clearLocalWorkspaceData(linkedFamily.id);
+    return true;
+  }, [activeFamily, user, performSync]);
+
   const resolveConflictAction = useCallback(async (id: string, choice: 'local' | 'remote') => {
     await resolveSyncConflict(id, choice);
     setActionError(null);
@@ -376,10 +397,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     syncNow,
     acceptInvitationAndSync,
     leaveFamily,
+    signOut: signOutAccount,
     resolveConflict: resolveConflictAction,
   }), [
     effectiveMapping, status, busy, actionError, conflicts, activate, syncNow,
-    acceptInvitationAndSync, leaveFamily, resolveConflictAction,
+    acceptInvitationAndSync, leaveFamily, signOutAccount, resolveConflictAction,
   ]);
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }
