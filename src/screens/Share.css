@@ -1,0 +1,66 @@
+/* Read-only shares: Condividi button, share sheet, read-only banner, status pages and share lists. Built on the
+   tokens of design.css and on the classes of Sharing.css (shr-*), so they look like the rest of Condivisioni. */
+
+/* Condividi button: light (next to the selectors of the KPI screen) and dark (in the hero of the statistics). */
+.shs-share-btn{width:44px;height:44px;flex:none;padding:0;box-sizing:border-box;border:1.5px solid #CFDCF2;border-radius:22px;background:#fff;color:#0B2A5B;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.shs-share-btn:focus-visible{outline:3px solid #C8F03A;outline-offset:2px}
+.shs-share-btn.hero{position:absolute;right:16px;top:18px;z-index:1;border:0;background:rgba(255,255,255,.14);color:#fff}
+
+/* Sheet */
+.shs-sheet{max-height:92svh;overflow-y:auto}
+.shs-sheet h2{margin:0;font-size:20px;line-height:1.2;font-weight:800}
+.shs-kicker{font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--tk-text-2)}
+.shs-summary{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:var(--tk-page)}
+.shs-summary-icon{width:40px;height:40px;flex:none;border-radius:20px;background:#fff;color:var(--tk-blue);display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(11,42,91,.12)}
+.shs-summary strong{display:block;font-size:14.5px;font-weight:800}
+.shs-summary small{display:block;margin-top:2px;font-size:var(--tk-fs-secondary);font-weight:600;line-height:1.35;color:var(--tk-text-2)}
+.shs-tabs{height:48px;box-sizing:border-box;padding:4px;border-radius:24px;background:var(--tk-surface-soft);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.shs-tabs button{height:40px;border:0;border-radius:20px;background:transparent;color:var(--tk-navy);font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.shs-tabs button[aria-selected="true"]{background:#fff;box-shadow:0 1px 4px rgba(11,42,91,.16)}
+.shs-label{margin:0;font-size:12.5px;font-weight:800}
+.shs-chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.shs-chips button{height:44px;border-radius:22px;border:1.5px solid #CFDCF2;background:#fff;color:#0B2A5B;font-size:13.5px;font-weight:800;cursor:pointer}
+.shs-chips button[aria-checked="true"]{border-color:#0B2A5B;background:#0B2A5B;color:#fff}
+.shs-date{width:100%;height:52px;box-sizing:border-box;padding:0 14px;border:1.5px solid var(--tk-field-border);border-radius:var(--tk-radius-field);background:#fff;color:var(--tk-navy);font-size:16px;font-weight:600}
+.shs-switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.shs-switch-row span strong{display:block;font-size:14px;font-weight:800}
+.shs-switch-row span small{display:block;font-size:var(--tk-fs-secondary);font-weight:600;color:var(--tk-text-2)}
+.shs-switch{position:relative;width:52px;height:32px;flex:none;padding:0;border:0;border-radius:16px;background:#C9D3E3;cursor:pointer;transition:background .15s}
+.shs-switch::after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:13px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .15s}
+.shs-switch.on{background:var(--tk-green-dark)}
+.shs-switch.on::after{transform:translateX(20px)}
+.shs-switch:disabled{opacity:.5}
+.shs-error{margin:0;font-size:var(--tk-fs-secondary);font-weight:700;color:var(--tk-red-text)}
+
+/* Read-only banner */
+.shs-banner{display:flex;align-items:center;gap:8px;padding:10px 16px;background:#E8F0FC;color:#17488F;font-family:var(--tk-font);font-size:13px;font-weight:700;line-height:1.35}
+.shs-banner svg{flex:none}
+
+/* Status pages (link expired, revoked, not valid...) */
+.shs-status-page{width:100%;max-width:560px;min-height:100svh;margin:0 auto;box-sizing:border-box;padding:64px 20px 40px;background:var(--tk-page);color:var(--tk-navy);font-family:var(--tk-font);display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
+.shs-status-page img{width:150px;height:auto}
+.shs-status-card{width:100%;box-sizing:border-box;padding:24px 20px;border-radius:var(--tk-radius-card);background:#fff;box-shadow:var(--tk-shadow-card);display:flex;flex-direction:column;align-items:center;gap:10px}
+.shs-status-icon{width:56px;height:56px;border-radius:28px;background:var(--tk-surface-soft);color:var(--tk-blue);display:flex;align-items:center;justify-content:center}
+.shs-status-card h1{margin:0;font-size:22px;font-weight:800}
+.shs-status-card p{margin:0;font-size:14px;line-height:1.5;font-weight:500;color:var(--tk-text-2)}
+.shs-status-card .shr-cta{align-self:stretch;margin-top:6px}
+
+/* Share lists (Condivisioni › Link condivisi, Condivisi con me) */
+.shs-group-title{margin:6px 0 0;font-size:11.5px;font-weight:800;letter-spacing:.1em;color:var(--tk-text-2)}
+.shs-item{padding:12px 0;border-top:1px solid #EDF1F7}
+.shs-item:first-of-type{border-top:0}
+.shs-item-head{display:flex;align-items:flex-start;gap:12px}
+.shs-item-title{font-size:14.5px;font-weight:800}
+.shs-item-meta{margin-top:3px;font-size:var(--tk-fs-secondary);font-weight:500;line-height:1.45;color:var(--tk-text-2);overflow-wrap:anywhere}
+.shs-badges{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px}
+.shs-badge{height:20px;padding:0 8px;border-radius:10px;font-size:11px;font-weight:800;display:inline-flex;align-items:center;background:var(--tk-surface-soft);color:var(--tk-blue)}
+.shs-badge.active{background:#E3F7E8;color:var(--tk-green-dark)}
+.shs-badge.expired{background:#E9EDF3;color:#4A5770}
+.shs-badge.revoked{background:var(--tk-red-bg);color:var(--tk-red-text)}
+.shs-item-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.shs-open{width:100%;padding:12px 0;border:0;border-top:1px solid #EDF1F7;background:transparent;color:var(--tk-navy);font-family:inherit;text-align:left;display:flex;align-items:center;gap:12px;cursor:pointer}
+.shs-open:first-of-type{border-top:0}
+.shs-permission{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px 52px;padding:8px 12px;border-radius:14px;background:var(--tk-page)}
+.shs-permission span{font-size:13px;font-weight:700}
+.shs-received-row{width:100%;flex-direction:row;align-items:center;border:0;font-family:inherit;text-align:left;cursor:pointer}
+.shs-received-row svg{flex:none}

@@ -20,6 +20,13 @@ import { STATUS, statusLabel } from '../features/statuses/statuses';
 import { scheduleLabel } from '../features/matches/scheduledMatch';
 import { compareMatchesForList } from '../features/matches/matchLifecycle';
 import type { Match, Player, ScoredPoint } from '../types';
+import { useAuth } from '../features/auth/AuthContext';
+import { useSync } from '../sync/SyncContextDefinition';
+import { describeResource, RESOURCE_LABELS, sharedIdFromHash } from '../features/shares/shareState';
+import { readPendingSharedId } from '../features/shares/shareStorage';
+import { useSharedWithMe } from '../features/shares/useShares';
+
+const SHARED_LANDING_KEY = 'tennis-kpi-shared-landing';
 export function HomeRoute() {
   const location = useLocation();
   // An opened invitation link (also back from the Google sign-in, with the token kept in the session) shows the
@@ -27,28 +34,49 @@ export function HomeRoute() {
   if (!inviteTokenFromHash(location.hash) && readPendingInviteToken()) {
     return <Navigate to="/invite" replace />;
   }
+  // Back from the Google sign-in with an email share link opened before it.
+  const pendingShared = readPendingSharedId();
+  if (!sharedIdFromHash(location.hash) && pendingShared) {
+    return <Navigate to={`/condivisi/${encodeURIComponent(pendingShared)}`} replace />;
+  }
   return <DashboardHome />;
 }
 
 export function DashboardHome() {
   const { activeFamily } = useFamily();
-  const matches = useLiveQuery(
+  const matchRows = useLiveQuery(
     async () => activeFamily
       ? (await db.matches.where('family_id').equals(activeFamily.id).toArray())
           .filter(match => !match.deleted).sort(compareMatchesForList)
-      : [],
+      : undefined,
     [activeFamily?.id],
-  ) ?? [];
+  );
+  const matches = matchRows ?? [];
   const [newOpen, setNewOpen] = useState(false);
   const [initialPlayerId, setInitialPlayerId] = useState<string | undefined>();
   const navigate = useNavigate();
   const location = useLocation();
-  const players = useLiveQuery(
+  const playerRows = useLiveQuery(
     async () => activeFamily
       ? (await db.players.where('family_id').equals(activeFamily.id).toArray()).filter(player => !player.deleted)
-      : [],
+      : undefined,
     [activeFamily?.id],
-  ) ?? [];
+  );
+  const players = playerRows ?? [];
+  const { user } = useAuth();
+  const { mapping } = useSync();
+  const { rows: sharedRows } = useSharedWithMe();
+
+  // An account that only receives shares (no data of its own, no family) lands on "Condivisi con me", once per
+  // session: Home stays reachable from the bottom bar.
+  useEffect(() => {
+    if (!user || mapping?.remote_family_id || !sharedRows?.length || matchRows?.length !== 0 || playerRows?.length !== 0) return;
+    try {
+      if (sessionStorage.getItem(SHARED_LANDING_KEY) === user.id) return;
+      sessionStorage.setItem(SHARED_LANDING_KEY, user.id);
+    } catch { /* Without session storage the landing happens every time Home opens. */ }
+    navigate('/condivisi', { replace: true });
+  }, [user, mapping?.remote_family_id, sharedRows, matchRows, playerRows, navigate]);
 
   const results = useLiveQuery(async () => {
     if (!activeFamily) return [] as { match: Match; won: boolean }[];
@@ -153,6 +181,20 @@ export function DashboardHome() {
         {!matches.length && <div className="empty-state"><strong>Nessuna partita</strong><span>Crea la prima partita per iniziare il tracking.</span></div>}
       </div>
     </section>
+    {sharedRows && sharedRows.length > 0 && <section className="home-recent" aria-label="Condivisi con me">
+      <button className="summary-heading" onClick={() => navigate('/condivisi')}>
+        <span className="summary-title"><img className="recent-history-icon" src={trendIcon} alt="" />Condivisi con me</span>
+        <svg className="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+      <div className="recent-list">
+        {sharedRows.slice(0, 3).map(row => <button className="recent-match" key={row.id} onClick={() => navigate(`/condivisi/${row.id}`)}>
+          <img className="recent-match-ball" src={statisticsIcon} alt="" />
+          <span className="recent-info"><strong>{RESOURCE_LABELS[row.resource_type]}</strong><small>{describeResource(row.resource_type, row.summary)}</small></span>
+          <span className="match-result upcoming">Sola lettura</span>
+          <svg className="recent-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+        </button>)}
+      </div>
+    </section>}
     {newOpen && <NewMatch initialPlayerId={initialPlayerId} onClose={() => setNewOpen(false)} />}
   </div>;
 }

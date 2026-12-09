@@ -22,7 +22,8 @@ declare
   rows_seen bigint;
   failed boolean;
   data_tables text[] := array[
-    'players', 'clubs', 'opponents', 'tournaments', 'matches', 'sets', 'games', 'points', 'kpi_thresholds'];
+    'players', 'clubs', 'opponents', 'tournaments', 'matches', 'sets', 'games', 'points', 'kpi_thresholds',
+    'shares', 'share_permissions'];
 begin
   select f.id, f.created_by, m.user_id into fam_a, owner_a, member_a
   from public.families f

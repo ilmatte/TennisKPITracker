@@ -22,6 +22,7 @@ import { supabase } from '../services/supabase/client';
 import { leaveFamily as leaveRemoteFamily, listMyInvitations, type InvitationRef } from '../features/families/familySharingApi';
 import { readPendingInviteToken } from '../features/families/inviteLink';
 import { signOut as signOutOfSupabase } from '../features/auth/signInWithGoogle';
+import { clearShareStorage } from '../features/shares/shareStorage';
 
 const EMPTY_CONFLICTS: SyncConflict[] = [];
 
@@ -271,6 +272,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       if (pending + openConflicts > 0 && !confirmDiscard(pending + openConflicts)) return false;
     }
     await signOutOfSupabase();
+    // Links of the account's shares (kept to copy them again) never stay for whoever uses the device next.
+    clearShareStorage();
     if (linkedFamily) await clearLocalWorkspaceData(linkedFamily.id);
     return true;
   }, [activeFamily, user, performSync]);

@@ -37,6 +37,13 @@ import {
   syncActivationTarget,
   type PendingInviteSummary,
 } from '../features/families/sharingState';
+import { canCreateShares, listSharePermissions, listShares, revokeShare, setSharePermission, shareErrorMessage } from '../features/shares/sharesApi';
+import { pruneShareLinks } from '../features/shares/shareStorage';
+import { currentShareState } from '../features/shares/shareState';
+import { useSharedWithMe } from '../features/shares/useShares';
+import type { ShareRow } from '../features/shares/types';
+import { SharedLinksCard } from './SharedLinksCard';
+import './Share.css';
 import settingsBackground from '../assets/background-settings.png';
 import { BrandBar } from './BrandBar';
 import {
@@ -87,6 +94,12 @@ export function Sharing() {
   const [pending, setPending] = useState(false);
   const [sheet, setSheet] = useState<{ invitation: CreatedInvitation; renewed: boolean } | null>(null);
   const { toast, show: showToast } = useToast();
+  // Read-only shares: Collaboratori allowed to share (owner), the family's shares and whether this account can share.
+  const [sharePermissions, setSharePermissions] = useState<string[]>([]);
+  const [shares, setShares] = useState<ShareRow[]>([]);
+  const [sharesLoading, setSharesLoading] = useState(false);
+  const [canShare, setCanShare] = useState(false);
+  const { rows: sharedWithMe } = useSharedWithMe();
 
   const reload = useCallback(async () => {
     if (!supabase || !familyId || !user || !navigator.onLine) return;
@@ -102,18 +115,36 @@ export function Sharing() {
       logTechnicalDiagnostic('family-sharing', cause);
       setError(sharingErrorMessage(cause));
     }
+    // The shares are a separate feature: a database without their migration must not break the family panel.
+    setSharesLoading(true);
+    try {
+      const [shareRows, permissionRows, allowed] = await Promise.all([
+        listShares(supabase, familyId),
+        isOwner ? listSharePermissions(supabase, familyId) : Promise.resolve([]),
+        isOwner ? Promise.resolve(true) : canCreateShares(supabase, familyId),
+      ]);
+      setShares(shareRows);
+      setSharePermissions(permissionRows);
+      setCanShare(allowed);
+      pruneShareLinks(shareRows.filter(row => currentShareState(row) === 'active').map(row => row.id));
+    } catch (cause) {
+      logTechnicalDiagnostic('shares', cause);
+      setError(current => current ?? shareErrorMessage(cause));
+    } finally {
+      setSharesLoading(false);
+    }
   }, [familyId, isOwner, user]);
 
   useEffect(() => { void reload(); }, [reload, online]);
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, errorMessage: (cause: unknown) => string = sharingErrorMessage) {
     setPending(true);
     setError(null);
     try {
       await action();
     } catch (cause) {
       logTechnicalDiagnostic('family-sharing', cause);
-      setError(sharingErrorMessage(cause));
+      setError(errorMessage(cause));
     } finally {
       setPending(false);
     }
@@ -192,6 +223,16 @@ export function Sharing() {
       {feedback && <p className="shr-feedback error" role="alert">{feedback}</p>}
       {syncOn && !online && <p className="shr-feedback">Serve una connessione per gestire collaboratori e inviti.</p>}
 
+      {user && <button className="shr-card shs-received-row" onClick={() => navigate('/condivisi')}>
+        <span className="shr-invite-icon" aria-hidden="true"><LockIcon /></span>
+        <span className="shr-member-text" style={{ textAlign: 'left' }}>
+          <span className="shr-member-name" style={{ display: 'block' }}>Condivisi con me</span>
+          <span className="shr-member-email" style={{ display: 'block' }}>Statistiche e KPI che altri hanno condiviso con {user.email}</span>
+        </span>
+        {sharedWithMe && sharedWithMe.length > 0 && <span className="shr-count">{sharedWithMe.length}</span>}
+        <ChevronIcon color="#5C6B85" />
+      </button>}
+
       {view === 'off' && <SyncOffPanel userEmail={user?.email ?? null} busy={busy} onLogin={() => void login()} onEnable={() => void enableSync()} />}
       {view === 'off-invite' && pendingInvite &&
         <PendingInvitePanel invite={pendingInvite} userEmail={user?.email ?? ''} onOpen={() => navigate(invitePath(pendingInvite.ref))} />}
@@ -202,12 +243,34 @@ export function Sharing() {
         canRemove={isOwner}
         disabled={pending || !online}
         busy={pending}
+        sharePermissions={isOwner ? sharePermissions : null}
+        onSharePermission={(member, allowed) => run(async () => {
+          if (!supabase || !familyId) return;
+          await setSharePermission(supabase, familyId, member.user_id, allowed);
+          showToast(allowed ? `${memberFirstName(member)} può creare link condivisi` : `${memberFirstName(member)} non può più condividere · i suoi link sono revocati`);
+          await reload();
+        }, shareErrorMessage)}
         onRemove={member => run(async () => {
           if (!supabase || !familyId) return;
           await revokeMember(supabase, familyId, member.user_id);
           showToast(`${memberFirstName(member)} non appartiene più al gruppo`);
           await reload();
         })}
+      />}
+
+      {syncOn && (isOwner || canShare || shares.length > 0) && <SharedLinksCard
+        shares={shares}
+        loading={sharesLoading}
+        currentUserId={user?.id ?? null}
+        disabled={pending || !online}
+        busy={pending}
+        onCopy={link => void copy(link)}
+        onRevoke={share => run(async () => {
+          if (!supabase) return;
+          await revokeShare(supabase, share.id);
+          showToast('Condivisione revocata');
+          await reload();
+        }, shareErrorMessage)}
       />}
 
       {isOwner && <InviteCard
@@ -254,15 +317,19 @@ export function Sharing() {
   </div>;
 }
 
-function MembersCard({ members, currentUserId, canRemove, disabled, busy, onRemove }: {
+function MembersCard({ members, currentUserId, canRemove, disabled, busy, onRemove, sharePermissions, onSharePermission }: {
   members: SharingMember[];
   currentUserId: string | null;
   canRemove: boolean;
   disabled: boolean;
   busy: boolean;
   onRemove: (member: SharingMember) => Promise<void>;
+  /** Owner only: Collaboratori allowed to create read-only shares (null hides the switch). */
+  sharePermissions: string[] | null;
+  onSharePermission: (member: SharingMember, allowed: boolean) => Promise<void>;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const [withdrawId, setWithdrawId] = useState<string | null>(null);
   return <section className="shr-card tight" aria-labelledby="shr-members-title">
     <h2 className="shr-card-title" id="shr-members-title">Collaboratori<span className="shr-count">{members.length}</span></h2>
     {members.map(member => {
@@ -282,8 +349,30 @@ function MembersCard({ members, currentUserId, canRemove, disabled, busy, onRemo
             <button className="shr-more" aria-label={`Opzioni collaboratore ${memberName(member)}`} aria-expanded={open}
               aria-controls={open ? confirmId : undefined} onClick={() => setOpenId(open ? null : member.user_id)}><MoreIcon /></button>}
         </div>
+        {sharePermissions && !isOwnerRow && (() => {
+          const allowed = sharePermissions.includes(member.user_id);
+          const withdrawPanel = `shr-withdraw-${member.user_id}`;
+          return <>
+            <div className="shs-permission">
+              <span id={`shr-perm-${member.user_id}`}>Può creare link condivisi</span>
+              <button type="button" role="switch" aria-checked={allowed} aria-labelledby={`shr-perm-${member.user_id}`}
+                className={`shs-switch${allowed ? ' on' : ''}`} disabled={disabled}
+                aria-controls={withdrawId === member.user_id ? withdrawPanel : undefined}
+                onClick={() => allowed ? setWithdrawId(withdrawId === member.user_id ? null : member.user_id) : void onSharePermission(member, true)} />
+            </div>
+            {withdrawId === member.user_id && <div className="shr-confirm" id={withdrawPanel}>
+              <p>Togliere il permesso a {memberFirstName(member)}? Le condivisioni che ha creato smettono di funzionare subito.</p>
+              <div className="shr-two">
+                <button className="shr-btn outline" onClick={() => setWithdrawId(null)}>Annulla</button>
+                <button className="shr-btn danger" disabled={disabled} onClick={() => void onSharePermission(member, false).then(() => setWithdrawId(null))}>
+                  {busy ? 'Attendi…' : 'Togli permesso'}
+                </button>
+              </div>
+            </div>}
+          </>;
+        })()}
         {open && <div className="shr-confirm" id={confirmId}>
-          <p>Rimuovere {memberFirstName(member)} dalla famiglia? Non vedrà più i dati condivisi; i dati restano a te.</p>
+          <p>Rimuovere {memberFirstName(member)} dalla famiglia? Non vedrà più i dati condivisi e i suoi link condivisi smettono di funzionare; i dati restano a te.</p>
           <div className="shr-two">
             <button className="shr-btn outline" onClick={() => setOpenId(null)}>Annulla</button>
             <button className="shr-btn danger" disabled={disabled} onClick={() => void onRemove(member).then(() => setOpenId(null))}>
@@ -427,7 +516,7 @@ function CollaboratorPanel({ ownerName, disabled, busy, onLeave }: { ownerName: 
         <div className="shr-invite-icon"><LockIcon /></div>
         <div>
           <strong>Inviti gestiti dal proprietario</strong>
-          <span>Solo {ownerName} può invitare altri collaboratori. Puoi vedere e aggiornare tutti i dati della famiglia.</span>
+          <span>Solo {ownerName} può invitare altri collaboratori e autorizzarti a creare link condivisi. Puoi vedere e aggiornare tutti i dati della famiglia.</span>
         </div>
       </div>
     </section>

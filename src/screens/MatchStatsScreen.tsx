@@ -1,15 +1,17 @@
 import './MatchStats.css';
 import { useState, type ReactNode } from 'react';
+import { ShareButton, useShareButtonVisible, useShareFlow } from './ShareSheet';
+import type { ShareDraft } from '../features/shares/types';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getMatchPoints } from '../db/database';
 import { useFamily } from '../features/families/FamilyContextDefinition';
-import { playerShortName } from '../features/players/playerNames';
+import { playerFullName, playerShortName } from '../features/players/playerNames';
 import { formatDuration, matchDurationSeconds } from '../features/matches/matchTime';
 import { computeMatchStats, isMatchConcluded, setScorelines, type SetScoreline, type StatsFilter } from '../features/stats/matchStats';
 import { compareStat, formatStat, STAT_SECTIONS, type StatDefinition } from '../features/stats/statDefinitions';
 import { matchWinner } from '../features/scoring/scoring';
-import type { Match, ScoredPoint } from '../types';
+import type { Match, Player, ScoredPoint } from '../types';
 
 /** "Statistiche di fine partita": read-only statistics of a concluded match, for everyone who can see the match
  *  (scorer, other family members, viewers). Opened from the concluded match screen and from the Partite list. */
@@ -34,6 +36,8 @@ export function MatchStats() {
     async () => match?.tournament_id ? db.tournaments.get(match.tournament_id) : undefined,
     [match?.tournament_id],
   );
+  const shareVisible = useShareButtonVisible();
+  const shareFlow = useShareFlow();
 
   // Back to where the screen was opened from (the concluded match or the Partite list); to Partite on a direct link.
   const goBack = () => {
@@ -53,16 +57,33 @@ export function MatchStats() {
     </div>;
   }
 
-  return <StatsContent match={match} points={points} playerName={playerShortName(player)}
-    tournamentName={tournament && !tournament.deleted ? tournament.name : null} onBack={goBack} />;
+  const share = shareVisible ? (filter: StatsFilter) => shareFlow.open(statsShareDraft(match, filter, player)) : undefined;
+  return <>
+    <StatsContent match={match} points={points} playerName={playerShortName(player)}
+      tournamentName={tournament && !tournament.deleted ? tournament.name : null} onBack={goBack} onShare={share} />
+    {shareFlow.element}
+  </>;
 }
 
-function StatsHero({ title, onBack, children }: { title: string; onBack: () => void; children?: ReactNode }) {
+/** What "Condividi" shares from the statistics: the match, its player and the period shown. */
+function statsShareDraft(match: Match, filter: StatsFilter, player: Pick<Player, 'first_name' | 'last_name'> | undefined): ShareDraft {
+  return {
+    resourceType: 'match_stats',
+    playerId: match.player_id,
+    matchIds: [match.id],
+    refMatchIds: [],
+    filters: { filter },
+    summary: { player_name: playerFullName(player), opponent: match.opponent || 'Avversario', match_date: match.match_date, match_count: 1, n: null },
+  };
+}
+
+function StatsHero({ title, onBack, onShare, children }: { title: string; onBack?: () => void; onShare?: () => void; children?: ReactNode }) {
   return <header className="ms-hero">
     <svg className="ms-waves" width="390" height="120" viewBox="0 0 390 120" aria-hidden="true"><path d="M140 110C230 100 320 72 390 18V54C330 92 230 122 140 124z" fill="#2F8F3E" opacity=".45" /><path d="M220 118C290 110 345 88 390 56V78C345 104 290 122 220 124z" fill="#C8F03A" opacity=".28" /></svg>
-    <button className="ms-back" onClick={onBack} aria-label="Indietro">
+    {onBack && <button className="ms-back" onClick={onBack} aria-label="Indietro">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-    </button>
+    </button>}
+    {onShare && <ShareButton variant="hero" onClick={onShare} />}
     <div className="ms-title">
       <span className="ms-kicker">STATISTICHE DI FINE PARTITA</span>
       <h1>{title}</h1>
@@ -83,14 +104,23 @@ function SetCell({ set, side }: { set: SetScoreline; side: 'player' | 'opponent'
   </span>;
 }
 
-function StatsContent({ match, points, playerName, tournamentName, onBack }: {
+/** The statistics of a concluded match. `readOnly` (a shared view) leaves out Condividi; a shared view passes onBack
+ *  only to go back to its list ("Condivisi con me"), never to other matches. The period chips and the explanations
+ *  stay. */
+export function StatsContent({ match, points, playerName, tournamentName, onBack, onShare, readOnly = false, initialFilter = 'match', banner }: {
   match: Match;
   points: ScoredPoint[];
   playerName: string;
   tournamentName: string | null;
-  onBack: () => void;
+  onBack?: () => void;
+  /** Shows the Condividi button; receives the period on screen. */
+  onShare?: (filter: StatsFilter) => void;
+  readOnly?: boolean;
+  initialFilter?: StatsFilter;
+  /** Read-only banner, above the header. */
+  banner?: ReactNode;
 }) {
-  const [filter, setFilter] = useState<StatsFilter>('match');
+  const [filter, setFilter] = useState<StatsFilter>(initialFilter);
   const [open, setOpen] = useState<string | null>(null);
   const opponentName = match.opponent || 'Avversario';
   const sets = setScorelines(match, points);
@@ -108,7 +138,9 @@ function StatsContent({ match, points, playerName, tournamentName, onBack }: {
   ];
 
   return <div className="ms-page">
-    <StatsHero title={`${playerName} vs ${opponentName}`} onBack={onBack}>
+    {banner}
+    <StatsHero title={`${playerName} vs ${opponentName}`} onBack={onBack}
+      onShare={!readOnly && onShare ? () => onShare(activeFilter) : undefined}>
       <div className="ms-board" role="table" aria-label="Punteggio set per set">
         <div className="ms-board-row ms-board-head" role="row" style={columns}>
           <span role="columnheader">{details}</span>

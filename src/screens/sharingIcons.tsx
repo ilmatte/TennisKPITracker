@@ -15,7 +15,7 @@ export const InfoIcon = ({ size = 18, color = '#5C6B85', width = 2 }: IconProps)
 export const LinkIcon = ({ size = 20 }: IconProps) => svg(size, 'currentColor', 2.4, <><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></>);
 export const CopyIcon = () => svg(18, 'currentColor', 2.3, <><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" /><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" /></>);
 export const MailIcon = () => svg(20, '#17488F', 2, <><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3.5 7l8.5 6 8.5-6" /></>);
-export const LockIcon = () => svg(22, '#17488F', 2, <><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></>);
+export const LockIcon = ({ size = 22, color = '#17488F', width = 2 }: IconProps) => svg(size, color, width, <><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></>);
 export const LeaveIcon = ({ size = 20, color = '#A3262C', width = 2.3 }: IconProps) => svg(size, color, width, <><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /><path d="M10 16l-4-4 4-4M6 12h10" /></>);
 export const ShareIcon = () => svg(20, 'currentColor', 2.4, <><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5" /><path d="M5 12v6.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V12" /></>);
 export const ClockIcon = ({ size = 16, color = '#5C6B85', width = 2.2 }: IconProps) => svg(size, color, width, <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>);

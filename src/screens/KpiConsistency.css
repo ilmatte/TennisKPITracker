@@ -16,6 +16,11 @@
 .kc-segments{position:absolute;left:20px;right:20px;top:80px;height:48px;box-sizing:border-box;padding:4px;border-radius:24px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
 .kc-segments button{height:38px;border-radius:19px;border:0;background:transparent;color:#fff;font-size:14px;font-weight:800}
 .kc-segments button.on{background:#C8F03A;color:#0B2A5B}
+/* Shared (read-only) view: the player and the view are fixed, so they are labels, not controls. */
+.kc-player-button.static{padding-right:16px}
+.kc-segments.readonly{grid-template-columns:minmax(0,1fr)}
+.kc-segments.readonly span{height:38px;border-radius:19px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800}
+.kc-segments.readonly span.on{background:#C8F03A;color:#0B2A5B}
 
 /* Content sheet */
 .kc-body{position:relative;margin-top:-40px;border-radius:26px 26px 0 0;background:#F4F7FC;padding:16px 16px 28px;display:flex;flex-direction:column;gap:14px}
@@ -25,6 +30,9 @@
 
 .kc-window{display:flex;flex-direction:column;gap:6px}
 .kc-window-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kc-window-chips.with-share{grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+.kc-match-row{display:flex;align-items:center;gap:8px}
+.kc-match-row .kc-match-button{flex:1;min-width:0}
 .kc-window-chips button{height:44px;border-radius:22px;font-size:13.5px;font-weight:800;border:1.5px solid #CFDCF2;background:#fff;color:#0B2A5B}
 .kc-window-chips button.on{border:0;background:#0B2A5B;color:#C8F03A}
 .kc-window-note{margin:0;padding:0 4px;font-size:12px;font-weight:600;color:#4A5A75}

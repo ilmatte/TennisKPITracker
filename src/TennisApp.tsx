@@ -32,6 +32,9 @@ import { KpiConsistency } from './screens/KpiConsistencyScreen';
 import { Settings } from './screens/SettingsScreen';
 import { Sharing } from './screens/SharingScreen';
 import { InviteAcceptance } from './screens/InviteScreen';
+import { SharedResource, SharedWithMe } from './screens/SharedScreens';
+import { sharedIdFromHash, shareTokenFromHash } from './features/shares/shareState';
+import { storePendingSharedId } from './features/shares/shareStorage';
 
 export default function TennisApp() {
   const [online, setOnline] = useState(navigator.onLine);
@@ -60,9 +63,24 @@ export default function TennisApp() {
     navigate('/invite', { replace: true });
   }, [location.hash, navigate]);
 
+  // Email share link (`#shared=<id>`): keep the id for the session (it must survive the Google sign-in redirect) and
+  // open the shared resource. A public link (`#share=`) opened inside the running app reloads into the viewer.
+  useEffect(() => {
+    const sharedId = sharedIdFromHash(location.hash);
+    if (sharedId) {
+      storePendingSharedId(sharedId);
+      navigate(`/condivisi/${encodeURIComponent(sharedId)}`, { replace: true });
+    } else if (shareTokenFromHash(location.hash)) {
+      window.location.reload();
+    }
+  }, [location.hash, navigate]);
+
   const tracking = location.pathname.startsWith('/match/');
   const onInvite = location.pathname === '/invite';
   const onSharing = location.pathname === '/settings/sharing';
+  // Condivisi con me (list and shared resource): a section of Condivisioni, inside Impostazioni.
+  const onSharedList = location.pathname === '/condivisi';
+  const onSharedResource = location.pathname.startsWith('/condivisi/');
   const onHome = location.pathname === '/';
   // Tornei is a section of Partite: same theme; its own item replaces Partite in the bottom bar.
   const onTournaments = location.pathname === '/tournaments';
@@ -74,8 +92,8 @@ export default function TennisApp() {
   const darkNav = onMatches || onSettings;
 
   // Screens that paint their own background down to the bottom edge, and the colour of the side bands.
-  const fullBleed = tracking || onInvite || onMatches || onSettings || onSharing || onPlayers || onClubs || onStatistics;
-  const shellTheme = tracking || onInvite || onMatches || onSettings ? ' shell-dark' : onHome ? ' shell-light' : onPlayers || onClubs || onSharing || onStatistics ? ' shell-soft' : '';
+  const fullBleed = tracking || onInvite || onMatches || onSettings || onSharing || onPlayers || onClubs || onStatistics || onSharedList || onSharedResource;
+  const shellTheme = tracking || onInvite || onMatches || onSettings ? ' shell-dark' : onHome ? ' shell-light' : onPlayers || onClubs || onSharing || onStatistics || onSharedList || onSharedResource ? ' shell-soft' : '';
 
   return <div className={`app-shell${fullBleed ? ' full-bleed' : ''}${shellTheme}`}>
     <header className="topbar">
@@ -109,6 +127,8 @@ export default function TennisApp() {
       <Route path="/settings" element={<Settings />} />
       <Route path="/settings/sharing" element={<Sharing />} />
       <Route path="/invite" element={<InviteAcceptance />} />
+      <Route path="/condivisi" element={<SharedWithMe />} />
+      <Route path="/condivisi/:id" element={<SharedResource />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes></main>
     <nav className={`bottom-nav${tracking || onInvite ? ' tracker-hidden' : ''}${darkNav ? ' nav-dark' : ''}`}>
@@ -123,7 +143,7 @@ export default function TennisApp() {
         ? <NavLink to="/players"><img src={playersActiveIcon} alt="" />Giocatori</NavLink>
         : onClubs
           ? <NavLink to="/clubs"><img src={clubsActiveIcon} alt="" />Club</NavLink>
-          : <NavLink to="/settings"><img src={onSettings ? settingsActiveIcon : onSharing ? settingsActiveLightNavIcon : settingsIcon} alt="" />Impostazioni</NavLink>}
+          : <NavLink to="/settings" className={onSharedList || onSharedResource ? 'active' : undefined}><img src={onSettings ? settingsActiveIcon : onSharing || onSharedList || onSharedResource ? settingsActiveLightNavIcon : settingsIcon} alt="" />Impostazioni</NavLink>}
     </nav>
   </div>;
 }

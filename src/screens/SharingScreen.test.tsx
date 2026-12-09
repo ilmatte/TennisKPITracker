@@ -12,6 +12,8 @@ import * as api from '../features/families/familySharingApi';
 import type { SyncMapping } from '../types';
 import { Sharing } from './SharingScreen';
 import { Settings } from './SettingsScreen';
+import * as sharesApi from '../features/shares/sharesApi';
+import type { ShareRow } from '../features/shares/types';
 
 vi.mock('../services/supabase/client', () => ({ supabase: { auth: {} } }));
 vi.mock('../features/families/familySharingApi', async importOriginal => ({
@@ -23,6 +25,15 @@ vi.mock('../features/families/familySharingApi', async importOriginal => ({
   revokeMember: vi.fn(),
   revokeInvitation: vi.fn(),
   createInvitation: vi.fn(),
+}));
+vi.mock('../features/shares/sharesApi', async importOriginal => ({
+  ...(await importOriginal<typeof import('../features/shares/sharesApi')>()),
+  listShares: vi.fn(),
+  listSharePermissions: vi.fn(),
+  canCreateShares: vi.fn(),
+  setSharePermission: vi.fn(),
+  revokeShare: vi.fn(),
+  listSharedWithMe: vi.fn(),
 }));
 
 const future = new Date(Date.now() + 5 * 864e5).toISOString();
@@ -81,6 +92,10 @@ beforeEach(async () => {
   vi.mocked(api.listSharingMembers).mockResolvedValue(members);
   vi.mocked(api.listPendingInvitations).mockResolvedValue([]);
   vi.mocked(api.listMyInvitations).mockResolvedValue([]);
+  vi.mocked(sharesApi.listShares).mockResolvedValue([]);
+  vi.mocked(sharesApi.listSharePermissions).mockResolvedValue([]);
+  vi.mocked(sharesApi.canCreateShares).mockResolvedValue(false);
+  vi.mocked(sharesApi.listSharedWithMe).mockResolvedValue([]);
 });
 afterEach(() => {
   cleanup();
@@ -170,10 +185,105 @@ describe('Condivisioni · proprietario', () => {
     const user = userEvent.setup();
     renderAt('/settings/sharing', <Sharing />, marco, syncValue('owner'));
     await user.click(await screen.findByRole('button', { name: 'Opzioni collaboratore Laura Bianchi' }));
-    expect(screen.getByText('Rimuovere Laura dalla famiglia? Non vedrà più i dati condivisi; i dati restano a te.')).toBeTruthy();
+    expect(screen.getByText('Rimuovere Laura dalla famiglia? Non vedrà più i dati condivisi e i suoi link condivisi smettono di funzionare; i dati restano a te.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Rimuovi' }));
     expect(api.revokeMember).toHaveBeenCalledWith(expect.anything(), 'f1', 'u-laura');
     expect((await screen.findByRole('status')).textContent).toBe('Laura non appartiene più al gruppo');
+  });
+});
+
+const shareRow = (overrides: Partial<ShareRow>): ShareRow => ({
+  id: 's1', owner_id: 'u-marco', owner_name: 'Marco Rossi', resource_type: 'match_stats',
+  resource_params: { player_id: 'p1', match_ids: ['m1'], match_id: 'm1', filter: 'match' },
+  summary: { player_name: 'Luca Rossi', opponent: 'Bianchi', match_date: '2026-12-01', match_count: 1, n: null },
+  mode: 'link', recipient_email: null, expires_at: future, revoked_at: null, created_at: past,
+  last_accessed_at: null, access_count: 0, state: 'active', ...overrides,
+});
+
+describe('Condivisioni · link condivisi', () => {
+  it('groups the shares as active, expired and revoked, with mode, expiry and last access', async () => {
+    vi.mocked(sharesApi.listShares).mockResolvedValue([
+      shareRow({ id: 'a' }),
+      shareRow({ id: 'b', mode: 'email', recipient_email: 'coach@gmail.com', expires_at: null, resource_type: 'kpi_trend',
+        summary: { player_name: 'Luca Rossi', opponent: null, match_date: null, match_count: 5, n: 5 },
+        last_accessed_at: past, access_count: 3 }),
+      shareRow({ id: 'c', expires_at: past, state: 'expired' }),
+      shareRow({ id: 'd', revoked_at: past, state: 'revoked', owner_id: 'u-laura', owner_name: 'Laura Bianchi' }),
+    ]);
+    renderAt('/settings/sharing', <Sharing />, marco, syncValue('owner'));
+    const card = await screen.findByRole('region', { name: /Link condivisi/ });
+    expect(await within(card).findByRole('group', { name: 'ATTIVE' })).toBeTruthy();
+    expect(within(within(card).getByRole('group', { name: 'ATTIVE' })).getAllByText('Attiva')).toHaveLength(2);
+    expect(within(card).getByRole('group', { name: 'SCADUTE' })).toBeTruthy();
+    expect(within(card).getByRole('group', { name: 'REVOCATE' })).toBeTruthy();
+    expect(within(card).getByText('Email · coach@gmail.com')).toBeTruthy();
+    expect(within(card).getByText('Luca Rossi · Ultime 5 · 5 partite')).toBeTruthy();
+    expect(within(card).getByText(/Nessuna scadenza · Ultimo accesso .* \(3 aperture\)/)).toBeTruthy();
+    expect(within(card).getByText('di Laura Bianchi')).toBeTruthy();
+    // Only active shares have actions; a public link created on another device cannot be copied here.
+    const copies = within(card).getAllByRole('button', { name: /Copia link/ });
+    expect(copies).toHaveLength(2);
+    expect(copies[0]).toHaveProperty('disabled', true);
+    expect(copies[1]).toHaveProperty('disabled', false);
+  });
+
+  it('revokes a share after the confirmation', async () => {
+    vi.mocked(sharesApi.listShares).mockResolvedValue([shareRow({ id: 'a' })]);
+    vi.mocked(sharesApi.revokeShare).mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderAt('/settings/sharing', <Sharing />, marco, syncValue('owner'));
+    const card = await screen.findByRole('region', { name: /Link condivisi/ });
+    await user.click(await within(card).findByRole('button', { name: 'Revoca' }));
+    expect(within(card).getByText('Revocare la condivisione? Il link smette di funzionare subito per tutti.')).toBeTruthy();
+    await user.click(within(card).getAllByRole('button', { name: 'Revoca' })[1]);
+    expect(sharesApi.revokeShare).toHaveBeenCalledWith(expect.anything(), 'a');
+    expect((await screen.findByRole('status')).textContent).toBe('Condivisione revocata');
+  });
+
+  it('lets the owner allow a collaborator to share, and asks before withdrawing it', async () => {
+    vi.mocked(sharesApi.setSharePermission).mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderAt('/settings/sharing', <Sharing />, marco, syncValue('owner'));
+    const toggle = await screen.findByRole('switch', { name: 'Può creare link condivisi' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    await user.click(toggle);
+    expect(sharesApi.setSharePermission).toHaveBeenCalledWith(expect.anything(), 'f1', 'u-laura', true);
+    expect((await screen.findByRole('status')).textContent).toBe('Laura può creare link condivisi');
+
+    vi.mocked(sharesApi.listSharePermissions).mockResolvedValue(['u-laura']);
+    cleanup();
+    renderAt('/settings/sharing', <Sharing />, marco, syncValue('owner'));
+    const allowed = await screen.findByRole('switch', { name: 'Può creare link condivisi' });
+    await vi.waitFor(() => expect(allowed.getAttribute('aria-checked')).toBe('true'));
+    await user.click(allowed);
+    expect(screen.getByText('Togliere il permesso a Laura? Le condivisioni che ha creato smettono di funzionare subito.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Togli permesso' }));
+    expect(sharesApi.setSharePermission).toHaveBeenLastCalledWith(expect.anything(), 'f1', 'u-laura', false);
+  });
+
+  it('shows "Condivisi con me" with the number of shares received', async () => {
+    vi.mocked(sharesApi.listSharedWithMe).mockResolvedValue([
+      { id: 'r1', resource_type: 'match_kpi', summary: shareRow({}).summary, shared_by: 'Anna', expires_at: null, created_at: past },
+    ]);
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/settings/sharing']}>
+        <AuthContext.Provider value={{ user: marco, loading: false }}>
+          <FamilyProvider>
+            <SyncContext.Provider value={syncValue(null)}>
+              <Routes>
+                <Route path="/settings/sharing" element={<Sharing />} />
+                <Route path="/condivisi" element={<Where />} />
+              </Routes>
+            </SyncContext.Provider>
+          </FamilyProvider>
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    );
+    const entry = await screen.findByRole('button', { name: /Condivisi con me/ });
+    await vi.waitFor(() => expect(within(entry).getByText('1')).toBeTruthy());
+    await user.click(entry);
+    expect(screen.getByText('Pagina /condivisi')).toBeTruthy();
   });
 });
 
@@ -186,7 +296,9 @@ describe('Condivisioni · collaboratore', () => {
     expect(screen.getByText('COLLABORATORE')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Opzioni collaboratore/ })).toBeNull();
     expect(screen.queryByText('Invita un collaboratore')).toBeNull();
-    expect(screen.getByText('Solo Marco Rossi può invitare altri collaboratori. Puoi vedere e aggiornare tutti i dati della famiglia.')).toBeTruthy();
+    expect(screen.getByText('Solo Marco Rossi può invitare altri collaboratori e autorizzarti a creare link condivisi. Puoi vedere e aggiornare tutti i dati della famiglia.')).toBeTruthy();
+    // Not authorized and without shares: no "Link condivisi" section.
+    expect(screen.queryByRole('region', { name: /Link condivisi/ })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: /Lascia la famiglia/ }));
     expect(screen.getByText('Uscendo non vedrai più giocatori e partite della famiglia di Marco Rossi. Per rientrare servirà un nuovo invito.')).toBeTruthy();

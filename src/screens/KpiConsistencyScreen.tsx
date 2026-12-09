@@ -10,6 +10,9 @@ import { fmt } from '../features/kpi/format';
 import { buildCards, buildHero, buildHeroInfo, type HeroModel, type KpiCardModel, type Tone } from '../features/kpi/kpiCards';
 import { WINDOW_NOTE, kpiCopy } from '../features/kpi/kpiCopy';
 import { kpiCache, windowOf, type KpiMatch, type WindowSize } from '../features/kpi/kpiView';
+import type { KpiThresholds } from '../features/kpi/thresholds';
+import type { ShareDraft } from '../features/shares/types';
+import { ShareButton, useShareButtonVisible, useShareFlow } from './ShareSheet';
 import { KPI_NAMES, type KpiKey } from '../features/kpi/patternCatalog';
 import {
   readSelectedPlayer, storeSelectedPlayer, useKpiPlayers, useKpiThresholds, usePlayerKpiMatches, type KpiPlayer,
@@ -23,7 +26,7 @@ import { axisDate } from '../features/kpi/trendChart';
  *  or for a single match, with the technical analyses produced by the pattern engine. Layout, measures and texts from
  *  design/kpi-consistenza/mockup. URL parameters (from "Fine partita"): ?view=match&player=<id>&match=<id>. */
 
-type View = 'trend' | 'match';
+export type View = 'trend' | 'match';
 type Sheet = 'player' | 'match' | null;
 
 const MONTHS = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
@@ -39,14 +42,13 @@ export function KpiConsistency() {
   const familyId = activeFamily?.id;
   const [searchParams, setSearchParams] = useSearchParams();
   const players = useKpiPlayers(familyId);
-
   // URL parameters (entry from "Fine partita") set the initial state; they are then removed from the URL.
   const [playerId, setPlayerId] = useState<string | null>(() => searchParams.get('player'));
   const [view, setView] = useState<View>(() => searchParams.get('view') === 'match' || searchParams.get('match') ? 'match' : 'trend');
   const [windowSize, setWindowSize] = useState<WindowSize>(10);
   const [matchId, setMatchId] = useState<string | null>(() => searchParams.get('match'));
-  const [open, setOpen] = useState<KpiKey | null>(null);
-  const [sheet, setSheet] = useState<Sheet>(null);
+  const shareVisible = useShareButtonVisible();
+  const shareFlow = useShareFlow();
 
   useEffect(() => {
     if (!searchParams.toString()) return;
@@ -62,8 +64,6 @@ export function KpiConsistency() {
     return players.find(p => p.player.id === wanted) ?? players.find(p => p.matchCount > 0) ?? players[0];
   }, [players, playerId, familyId]);
   const selectedId = selected?.player.id ?? null;
-  const name = firstName(selected?.player);
-
   const matches = usePlayerKpiMatches(familyId, selectedId);
   const thresholds = useKpiThresholds(selectedId);
 
@@ -71,28 +71,79 @@ export function KpiConsistency() {
     setPlayerId(id);
     if (familyId) storeSelectedPlayer(familyId, id);
     setMatchId(null);
+  }
+
+  return <>
+    <KpiConsistencyView players={players} player={selected?.player} matches={matches} thresholds={thresholds}
+      view={view} windowSize={windowSize} matchId={matchId} noPlayers={players !== undefined && players.length === 0}
+      onView={setView} onWindowSize={setWindowSize} onMatch={setMatchId} onPlayer={choosePlayer}
+      onShare={shareVisible ? shareFlow.open : undefined} />
+    {shareFlow.element}
+  </>;
+}
+
+export interface KpiConsistencyViewProps {
+  player: Player | undefined;
+  /** KPI matches of the player, chronological; undefined while loading. */
+  matches: KpiMatch[] | undefined;
+  thresholds: KpiThresholds;
+  view: View;
+  windowSize: WindowSize;
+  matchId: string | null;
+  /** Players for the picker (interactive view only). */
+  players?: KpiPlayer[];
+  noPlayers?: boolean;
+  onView?: (view: View) => void;
+  onWindowSize?: (size: WindowSize) => void;
+  onMatch?: (matchId: string) => void;
+  onPlayer?: (playerId: string) => void;
+  /** Shows the Condividi button; receives what is on screen. */
+  onShare?: (draft: ShareDraft) => void;
+  /** Shared view: no picker, no view / window / match change, no Condividi. Cards, analyses and explanations stay. */
+  readOnly?: boolean;
+  /** Shared view: the frozen matches of the trend and the reference matches ("ult. 10") of the share. */
+  windowIds?: readonly string[];
+  refIds?: readonly string[];
+  /** Read-only banner, above the header. */
+  banner?: ReactNode;
+}
+
+/** KPI · Consistenza of one player, for the tab Statistiche and, read-only, for a shared link. */
+export function KpiConsistencyView({
+  player, matches, thresholds, view, windowSize, matchId, players, noPlayers = false,
+  onView, onWindowSize, onMatch, onPlayer, onShare, readOnly = false, windowIds, refIds, banner,
+}: KpiConsistencyViewProps) {
+  const [open, setOpen] = useState<KpiKey | null>(null);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const selectedId = player?.id ?? null;
+  const name = firstName(player);
+  // A new player starts with every card closed.
+  const [openPlayer, setOpenPlayer] = useState(selectedId);
+  if (openPlayer !== selectedId) {
+    setOpenPlayer(selectedId);
     setOpen(null);
     setSheet(null);
   }
 
   const model = useMemo(() => {
     if (!selectedId || !matches?.length) return null;
-    const windowMatches = windowOf(matches, windowSize);
-    const refMatches = windowOf(matches, 10);
-    const W = kpiCache.window(selectedId, `w${windowSize}`, windowMatches);
-    const REF = kpiCache.window(selectedId, 'w10', refMatches);
+    const windowMatches = windowIds ? matches.filter(m => windowIds.includes(m.match.id)) : windowOf(matches, windowSize);
+    const refMatches = refIds ? matches.filter(m => refIds.includes(m.match.id)) : windowOf(matches, 10);
+    if (!windowMatches.length) return null;
+    const W = kpiCache.window(selectedId, windowIds ? 'shared' : `w${windowSize}`, windowMatches);
+    const REF = kpiCache.window(selectedId, refIds ? 'shared-ref' : 'w10', refMatches.length ? refMatches : windowMatches);
     const current = matches.find(m => m.match.id === matchId) ?? matches[matches.length - 1];
     const isTrend = view === 'trend';
     const k = isTrend ? W : current.k;
     const series = windowMatches.map(m => m.k);
-    const input = { view, k, ref: REF, series, refSeries: refMatches.map(m => m.k) };
+    const input = { view, k, ref: REF, series, refSeries: (refMatches.length ? refMatches : windowMatches).map(m => m.k) };
     const patterns = detectPatterns({
       k, t: thresholds,
       series: isTrend ? { clean: series.map(s => s.clean.v), first: series.map(s => s.serve.first.v), dfGame: series.map(s => s.serve.dfGame) } : undefined,
     }, isTrend ? 'trend' : 'match', name);
     const dates = windowMatches.map(m => axisDate(m.match.match_date));
-    return { windowMatches, W, current, dates, hero: buildHero(input), cards: buildCards(input), patterns };
-  }, [selectedId, matches, windowSize, matchId, view, thresholds, name]);
+    return { windowMatches, refMatches, W, current, dates, hero: buildHero(input), cards: buildCards(input), patterns };
+  }, [selectedId, matches, windowSize, matchId, view, thresholds, name, windowIds, refIds]);
 
   /** "Su cosa lavorare": opens the card of the pattern, then scrolls to its analysis and focuses it. */
   function goToPattern(pattern: DetectedPattern) {
@@ -103,67 +154,92 @@ export function KpiConsistency() {
     element.focus({ preventScroll: true });
   }
 
-  const lastName = selected ? playerShortName(selected.player) : '';
-  const noPlayers = players !== undefined && players.length === 0;
+  function share() {
+    if (!onShare || !model || !player) return;
+    const refMatchIds = model.refMatches.map(m => m.match.id);
+    const summaryBase = { player_name: `${player.first_name} ${player.last_name}`.trim() || name };
+    onShare(view === 'trend'
+      ? {
+        resourceType: 'kpi_trend', playerId: player.id, matchIds: model.windowMatches.map(m => m.match.id), refMatchIds,
+        filters: { n: windowSize },
+        summary: { ...summaryBase, opponent: null, match_date: null, match_count: model.windowMatches.length, n: windowSize },
+      }
+      : {
+        resourceType: 'match_kpi', playerId: player.id, matchIds: [model.current.match.id], refMatchIds, filters: {},
+        summary: { ...summaryBase, opponent: model.current.match.opponent || 'Avversario', match_date: model.current.match.match_date, match_count: 1, n: null },
+      });
+  }
+
+  const lastName = player ? playerShortName(player) : '';
+  const shareButton = !readOnly && onShare && model ? <ShareButton onClick={share} /> : null;
+  const viewLabel = view === 'trend' ? `Andamento · ${windowSize ? `Ultime ${windowSize}` : 'Tutte'}` : 'Singola partita';
 
   return <div className="kc-page">
+    {banner}
     <header className="kc-hero">
       <svg className="kc-waves" width="390" height="120" viewBox="0 0 390 120" aria-hidden="true"><path d="M140 110C230 100 320 72 390 18V54C330 92 230 122 140 124z" fill="#2F8F3E" opacity=".45" /><path d="M220 118C290 110 345 88 390 56V78C345 104 290 122 220 124z" fill="#C8F03A" opacity=".28" /></svg>
       <div className="kc-titles">
         <span className="kc-kicker">KPI · CONSISTENZA</span>
         <h1>Statistiche</h1>
       </div>
-      {selected && <button type="button" className="kc-player-button" onClick={() => setSheet('player')}
-        aria-label={`Giocatore: ${selected.player.first_name} ${selected.player.last_name}. Cambia giocatore`} aria-haspopup="dialog">
-        <span className="kc-avatar">{initials(selected.player)}</span>
-        <span className="kc-player-name">{name}</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-      </button>}
-      <div className="kc-segments" role="tablist" aria-label="Vista">
-        <button type="button" role="tab" aria-selected={view === 'trend'} className={view === 'trend' ? 'on' : ''} onClick={() => { setView('trend'); setOpen(null); }}>Andamento</button>
-        <button type="button" role="tab" aria-selected={view === 'match'} className={view === 'match' ? 'on' : ''} onClick={() => { setView('match'); setOpen(null); }}>Singola partita</button>
-      </div>
+      {player && (readOnly || !players
+        ? <div className="kc-player-button static" aria-label={`Giocatore: ${player.first_name} ${player.last_name}`}>
+          <span className="kc-avatar">{initials(player)}</span>
+          <span className="kc-player-name">{name}</span>
+        </div>
+        : <button type="button" className="kc-player-button" onClick={() => setSheet('player')}
+          aria-label={`Giocatore: ${player.first_name} ${player.last_name}. Cambia giocatore`} aria-haspopup="dialog">
+          <span className="kc-avatar">{initials(player)}</span>
+          <span className="kc-player-name">{name}</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </button>)}
+      {readOnly
+        ? <div className="kc-segments readonly"><span className="on">{viewLabel}</span></div>
+        : <div className="kc-segments" role="tablist" aria-label="Vista">
+          <button type="button" role="tab" aria-selected={view === 'trend'} className={view === 'trend' ? 'on' : ''} onClick={() => { onView?.('trend'); setOpen(null); }}>Andamento</button>
+          <button type="button" role="tab" aria-selected={view === 'match'} className={view === 'match' ? 'on' : ''} onClick={() => { onView?.('match'); setOpen(null); }}>Singola partita</button>
+        </div>}
     </header>
-
     <div className="kc-body">
       {noPlayers ? <EmptyState title="Nessun giocatore" text="Aggiungi un giocatore in Impostazioni › Giocatori e registra le sue partite: qui vedrai i suoi KPI." />
-        : !selected || matches === undefined ? <div className="kc-loading" aria-busy="true">Caricamento…</div>
-        : !model ? <EmptyState title={`Nessuna partita conclusa di ${name}`} text="I KPI si calcolano sulle partite concluse con almeno un punto registrato." />
+        : !player || matches === undefined ? <div className="kc-loading" aria-busy="true">Caricamento…</div>
+        : !model ? <EmptyState title={`Nessuna partita conclusa di ${name}`} text={readOnly
+          ? 'Le partite condivise non sono più disponibili.'
+          : 'I KPI si calcolano sulle partite concluse con almeno un punto registrato.'} />
         : <>
           {view === 'trend'
             ? <div className="kc-window">
-              <div className="kc-window-chips" role="group" aria-label="Partite considerate">
+              {!readOnly && <div className={`kc-window-chips${shareButton ? ' with-share' : ''}`} role="group" aria-label="Partite considerate">
                 {([[5, 'Ultime 5'], [10, 'Ultime 10'], [0, `Tutte (${matches.length})`]] as [WindowSize, string][]).map(([size, label]) =>
                   <button type="button" key={size} aria-pressed={windowSize === size} className={windowSize === size ? 'on' : ''}
-                    onClick={() => setWindowSize(size)}>{label}</button>)}
-              </div>
+                    onClick={() => onWindowSize?.(size)}>{label}</button>)}
+                {shareButton}
+              </div>}
               <p className="kc-window-note">KPI di {name} su {model.windowMatches.length} {model.windowMatches.length === 1 ? 'partita' : 'partite'} · {model.W.n} punti totali giocati. Ogni grafico ha la sua scala: tratteggio = media del periodo, punto verde = ultima partita.</p>
             </div>
-            : <MatchButton current={model.current} lastName={lastName} onOpen={() => setSheet('match')} />}
-
+            : <div className="kc-match-row">
+              <MatchButton current={model.current} lastName={lastName} onOpen={readOnly ? undefined : () => setSheet('match')} />
+              {shareButton}
+            </div>}
           <HeroCard hero={model.hero} dates={model.dates} trend={view === 'trend'} windowSize={windowSize} analyses={model.patterns.filter(p => p.kpi === 'clean')}
             open={open === 'clean'} onToggle={() => setOpen(open === 'clean' ? null : 'clean')} />
-
           <FocusList trend={view === 'trend'} patterns={focusPatterns(model.patterns)} onPick={goToPattern} />
-
           {model.cards.map(card => <KpiCard key={card.key} card={card} dates={model.dates} name={name} analyses={model.patterns.filter(p => p.kpi === card.key)}
             open={open === card.key} onToggle={() => setOpen(open === card.key ? null : card.key)} />)}
-
           <p className="kc-disclaimer">Le analisi sono generate in automatico confrontando i dati con soglie predefinite. Sono un supporto alla lettura dell'allenatore, non una diagnosi. Ogni valore indica tra parentesi i punti su cui è calcolato.</p>
         </>}
     </div>
-
-    {sheet === 'player' && players && <BottomSheet kicker="KPI PER GIOCATORE" title="Di chi vuoi vedere i KPI?" onClose={() => setSheet(null)}>
-      {players.map(({ player, matchCount }) => <SheetItem key={player.id} on={player.id === selectedId} onPick={() => choosePlayer(player.id)}
-        lead={<span className="kc-sheet-avatar">{initials(player)}</span>}
-        title={`${player.first_name} ${player.last_name}`.trim()}
-        sub={[playerCategory(player), `${matchCount} ${matchCount === 1 ? 'partita' : 'partite'}`].filter(Boolean).join(' · ')} />)}
+    {!readOnly && sheet === 'player' && players && <BottomSheet kicker="KPI PER GIOCATORE" title="Di chi vuoi vedere i KPI?" onClose={() => setSheet(null)}>
+      {players.map(({ player: item, matchCount }) => <SheetItem key={item.id} on={item.id === selectedId} onPick={() => { onPlayer?.(item.id); setSheet(null); }}
+        lead={<span className="kc-sheet-avatar">{initials(item)}</span>}
+        title={`${item.first_name} ${item.last_name}`.trim()}
+        sub={[playerCategory(item), `${matchCount} ${matchCount === 1 ? 'partita' : 'partite'}`].filter(Boolean).join(' · ')} />)}
     </BottomSheet>}
-    {sheet === 'match' && matches && model && <BottomSheet kicker={`PARTITE DI ${name.toUpperCase()}`} title="Scegli la partita da analizzare" onClose={() => setSheet(null)}>
+    {!readOnly && sheet === 'match' && matches && model && <BottomSheet kicker={`PARTITE DI ${name.toUpperCase()}`} title="Scegli la partita da analizzare" onClose={() => setSheet(null)}>
       {[...matches].reverse().map(item => {
         const date = dayMonth(item.match.match_date);
         return <SheetItem key={item.match.id} on={item.match.id === model.current.match.id}
-          onPick={() => { setMatchId(item.match.id); setView('match'); setOpen(null); setSheet(null); }}
+          onPick={() => { onMatch?.(item.match.id); onView?.('match'); setOpen(null); setSheet(null); }}
           lead={<span className="kc-sheet-date">{date.day} {date.mon}</span>}
           title={`${lastName} vs ${item.match.opponent || 'Avversario'}`}
           sub={`${item.scoreText} · punti puliti ${fmt(item.k.clean.v)}%`}
@@ -184,14 +260,21 @@ function EmptyState({ title, text }: { title: string; text: string }) {
 
 const ResultBadge = ({ won }: { won: boolean }) => <span className={`kc-result ${won ? 'won' : 'lost'}`}>{won ? 'Vinta' : 'Persa'}</span>;
 
-function MatchButton({ current, lastName, onOpen }: { current: KpiMatch; lastName: string; onOpen: () => void }) {
+/** The match of the single-match view; a button that opens the match picker, or (shared view) a plain row. */
+function MatchButton({ current, lastName, onOpen }: { current: KpiMatch; lastName: string; onOpen?: () => void }) {
   const date = dayMonth(current.match.match_date);
   const opponent = current.match.opponent || 'Avversario';
-  return <button type="button" className="kc-match-button" onClick={onOpen} aria-haspopup="dialog"
-    aria-label={`Partita: ${lastName} contro ${opponent}, ${date.day} ${date.mon}, ${current.scoreText}. Cambia partita`}>
+  const content = <>
     <span className="kc-match-date"><b>{date.day}</b><small>{date.mon}</small></span>
     <span className="kc-match-text"><strong>{lastName} vs {opponent}</strong><small>{current.scoreText} · {current.k.n} punti</small></span>
     {current.won !== null && <ResultBadge won={current.won} />}
+  </>;
+  if (!onOpen) {
+    return <div className="kc-match-button static" aria-label={`Partita: ${lastName} contro ${opponent}, ${date.day} ${date.mon}, ${current.scoreText}`}>{content}</div>;
+  }
+  return <button type="button" className="kc-match-button" onClick={onOpen} aria-haspopup="dialog"
+    aria-label={`Partita: ${lastName} contro ${opponent}, ${date.day} ${date.mon}, ${current.scoreText}. Cambia partita`}>
+    {content}
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B2A5B" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
   </button>;
 }
