@@ -1,0 +1,279 @@
+{
+ "puntiPuliti": {
+  "input": {
+   "vals": [
+    78,
+    74,
+    84,
+    70,
+    94,
+    78,
+    81,
+    85,
+    81,
+    81
+   ],
+   "dates": [
+    "5 ott",
+    "12 ott",
+    "19 ott",
+    "26 ott",
+    "2 nov",
+    "9 nov",
+    "16 nov",
+    "23 nov",
+    "30 nov",
+    "7 dic"
+   ],
+   "opts": {
+    "dark": true,
+    "pct": true,
+    "unitShort": "%",
+    "dec": 0,
+    "hb": true
+   }
+  },
+  "scalaY": [
+   "60%",
+   "70%",
+   "80%",
+   "90%",
+   "100%"
+  ],
+  "dateMostrate": [
+   "12 ott",
+   "26 ott",
+   "9 nov",
+   "23 nov",
+   "7 dic"
+  ],
+  "media": "81%",
+  "ultima": "81%",
+  "direzione": "più alto è meglio ↑",
+  "ultimoPunto": {
+   "x": 304,
+   "y": 76.7
+  },
+  "linea": "M46.0 86.6 L74.7 99.8 L103.3 66.8 L132.0 113.0 L160.7 33.8 L189.3 86.6 L218.0 76.7 L246.7 63.5 L275.3 76.7 L304.0 76.7"
+ },
+ "erroriGratuiti": {
+  "input": {
+   "vals": [
+    14.2,
+    18.9,
+    12.5,
+    21.3,
+    16,
+    15.1,
+    17.8,
+    13.9,
+    15.8,
+    17.5
+   ],
+   "dates": [
+    "5 ott",
+    "12 ott",
+    "19 ott",
+    "26 ott",
+    "2 nov",
+    "9 nov",
+    "16 nov",
+    "23 nov",
+    "30 nov",
+    "7 dic"
+   ],
+   "opts": {
+    "pct": false,
+    "unitShort": "",
+    "signed": false,
+    "dec": 1,
+    "hb": false
+   }
+  },
+  "scalaY": [
+   "10",
+   "15",
+   "20",
+   "25"
+  ],
+  "dateMostrate": [
+   "12 ott",
+   "26 ott",
+   "9 nov",
+   "23 nov",
+   "7 dic"
+  ],
+  "media": "16,3",
+  "ultima": "17,5",
+  "direzione": "più basso è meglio ↓",
+  "ultimoPunto": {
+   "x": 304,
+   "y": 80
+  },
+  "linea": "M46.0 109.0 L74.7 67.7 L103.3 124.0 L132.0 46.6 L160.7 93.2 L189.3 101.1 L218.0 77.4 L246.7 111.7 L275.3 95.0 L304.0 80.0"
+ },
+ "doppiFalliPerGame": {
+  "input": {
+   "vals": [
+    0.5,
+    0.25,
+    0.75,
+    0.4,
+    0.33,
+    0.6,
+    0.2,
+    0.5,
+    0.42,
+    0.25
+   ],
+   "dates": [
+    "5 ott",
+    "12 ott",
+    "19 ott",
+    "26 ott",
+    "2 nov",
+    "9 nov",
+    "16 nov",
+    "23 nov",
+    "30 nov",
+    "7 dic"
+   ],
+   "opts": {
+    "pct": false,
+    "unitShort": "",
+    "signed": false,
+    "dec": 2,
+    "hb": false
+   }
+  },
+  "scalaY": [
+   "0",
+   "0,2",
+   "0,4",
+   "0,6",
+   "0,8",
+   "1"
+  ],
+  "dateMostrate": [
+   "12 ott",
+   "26 ott",
+   "9 nov",
+   "23 nov",
+   "7 dic"
+  ],
+  "media": "0,42",
+  "ultima": "0,25",
+  "direzione": "più basso è meglio ↓",
+  "ultimoPunto": {
+   "x": 304,
+   "y": 113
+  },
+  "linea": "M46.0 80.0 L74.7 113.0 L103.3 47.0 L132.0 93.2 L160.7 102.4 L189.3 66.8 L218.0 119.6 L246.7 80.0 L275.3 90.6 L304.0 113.0"
+ },
+ "scorePressure": {
+  "input": {
+   "vals": [
+    -5,
+    3,
+    10,
+    -14,
+    8,
+    -5,
+    -11,
+    -3,
+    -6,
+    -9
+   ],
+   "dates": [
+    "5 ott",
+    "12 ott",
+    "19 ott",
+    "26 ott",
+    "2 nov",
+    "9 nov",
+    "16 nov",
+    "23 nov",
+    "30 nov",
+    "7 dic"
+   ],
+   "opts": {
+    "pct": false,
+    "unitShort": "",
+    "signed": true,
+    "dec": 0,
+    "hb": true
+   }
+  },
+  "scalaY": [
+   "−20",
+   "−10",
+   "0",
+   "+10",
+   "+20"
+  ],
+  "dateMostrate": [
+   "12 ott",
+   "26 ott",
+   "9 nov",
+   "23 nov",
+   "7 dic"
+  ],
+  "media": "−3",
+  "ultima": "−9",
+  "direzione": "più alto è meglio ↑",
+  "ultimoPunto": {
+   "x": 304,
+   "y": 109.7
+  },
+  "linea": "M46.0 96.5 L74.7 70.1 L103.3 47.0 L132.0 126.2 L160.7 53.6 L189.3 96.5 L218.0 116.3 L246.7 89.9 L275.3 99.8 L304.0 109.7"
+ },
+ "conDatoMancante": {
+  "input": {
+   "vals": [
+    55,
+    null,
+    61,
+    48,
+    null,
+    52
+   ],
+   "dates": [
+    "5 ott",
+    "12 ott",
+    "19 ott",
+    "26 ott",
+    "2 nov",
+    "9 nov"
+   ],
+   "opts": {
+    "pct": true,
+    "unitShort": "%",
+    "dec": 0,
+    "hb": true
+   }
+  },
+  "scalaY": [
+   "45%",
+   "50%",
+   "55%",
+   "60%",
+   "65%"
+  ],
+  "dateMostrate": [
+   "5 ott",
+   "12 ott",
+   "19 ott",
+   "26 ott",
+   "2 nov",
+   "9 nov"
+  ],
+  "media": "54%",
+  "ultima": "52%",
+  "direzione": "più alto è meglio ↑",
+  "ultimoPunto": {
+   "x": 304,
+   "y": 99.8
+  },
+  "linea": "M46.0 80.0 M149.2 40.4 L200.8 126.2 M304.0 99.8"
+ }
+}

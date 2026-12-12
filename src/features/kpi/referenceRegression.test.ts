@@ -1,6 +1,6 @@
-import referenceSource from '../../../design/kpi-consistenza/riferimento/kpi-engine-riferimento.js?raw';
-import catalogJson from '../../../design/kpi-consistenza/riferimento/catalogo-pattern.json?raw';
-import examplesJson from '../../../design/kpi-consistenza/riferimento/esempi-output.json?raw';
+import referenceSource from './__fixtures__/kpi-engine-riferimento.js?raw';
+import catalogJson from './__fixtures__/catalogo-pattern.json?raw';
+import examplesJson from './__fixtures__/esempi-output.json?raw';
 import { describe, expect, it } from 'vitest';
 import { computeKpis, computeWindow, type ConsistencyKpis } from './consistencyKpis';
 import { detectPatterns } from './detectPatterns';
@@ -8,7 +8,7 @@ import type { KpiPoint, PointOutcome } from './kpiPoints';
 import { PATTERN_CATALOG } from './patternCatalog';
 import { KPI_THRESHOLDS } from './thresholds';
 
-/** Regression test of the port: the reference engine of the design (design/kpi-consistenza/riferimento), run on its own
+/** Regression test of the port: the reference engine of the design (src/features/kpi/__fixtures__, from the removed design/kpi-consistenza/riferimento), run on its own
  *  simulated demo players, and this module must give the same KPIs and the same patterns. The simulator is used here
  *  only as a source of realistic input: the app never simulates data. */
 

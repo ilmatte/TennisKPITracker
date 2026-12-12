@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie';
+import { ENVIRONMENT } from '../config/appEnv';
 import { migrateLegacyMatchColumns } from '../features/matches/legacyMatch';
 import { POINT_TYPES } from '../features/scoring/pointTypes';
 import { POINT_CONTEXTS, migrateLegacyPointContext } from '../features/scoring/pointContext';
@@ -254,7 +255,8 @@ function seedReferenceTables(database: TennisDatabase): Promise<unknown> {
   ]));
 }
 
-export const db = new TennisDatabase();
+// One database per environment (TEST has its own name): see src/config/environment.ts.
+export const db = new TennisDatabase(ENVIRONMENT.localDatabaseName);
 
 let databaseInitializationPromise: Promise<void> | null = null;
 

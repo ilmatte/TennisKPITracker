@@ -17,6 +17,8 @@
   --line: #DDE5EF;
   --shadow-sm: 0 2px 8px rgba(24, 48, 42, 0.06);
   --shadow-md: 0 12px 32px rgba(24, 48, 42, 0.12);
+  --env-test: #C2410C;
+  --env-production-local: #B91C1C;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;

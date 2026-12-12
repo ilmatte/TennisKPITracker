@@ -15,6 +15,7 @@ import { invitePath, syncActivationTarget } from '../features/families/sharingSt
 import { useSync } from '../sync/SyncContextDefinition';
 import { stamp, queueOperation } from './shared';
 import { BrandBar } from './BrandBar';
+import { VERSION_LABEL as versionLabel } from '../config/appEnv';
 import { OUTCOME_COUNTDOWN_OPTIONS, useTrackerPreferences } from '../features/settings/trackerPreferences';
 import settingsBackground from '../assets/background-settings.png';
 import type { Club, Game, Match, Opponent, Player, Point, TennisSet, Tournament } from '../types';
@@ -269,7 +270,7 @@ export function Settings() {
       </button>
       <button className="stg-row" onClick={() => togglePanel('info')} aria-expanded={openPanel === 'info'}>
         <span className="stg-icon"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#0B2A5B" /><circle cx="12" cy="7.6" r="1.4" fill="#fff" /><path d="M12 11v6" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" /></svg></span>
-        <span className="stg-text"><strong>Informazioni</strong><small>Versione {__APP_VERSION__}</small></span>
+        <span className="stg-text"><strong>Informazioni</strong><small>{versionLabel}</small></span>
         {chevron}
       </button>
       <div className="stg-row">
@@ -281,7 +282,7 @@ export function Settings() {
 
     {openPanel === 'info' && <section className="stg-card stg-panel">
       <h2>Tennis KPI Tracker</h2>
-      <p>Versione {__APP_VERSION__}</p>
+      <p>{versionLabel}</p>
       <p>{syncOn ? 'I dati sono salvati su questo dispositivo e sincronizzati con Tennis Tracker Cloud.' : 'I dati sono salvati solo su questo dispositivo.'}</p>
     </section>}
 

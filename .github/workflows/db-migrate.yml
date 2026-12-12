@@ -1,0 +1,97 @@
+# Schema migrations (supabase/migrations) applied with the Supabase CLI, first on TEST, then on PRODUCTION.
+#   - push to develop touching supabase/migrations → TEST, automatic; then the SQL tests of supabase/tests on TEST.
+#   - push to main touching supabase/migrations   → PRODUCTION, after manual approval (GitHub Environment).
+#   - manual run (Actions → Migrazioni DB → Run workflow) on develop or main: "dry-run" shows what would be applied,
+#     "baseline" marks migrations already applied by hand (initial_schema.sql) as applied, then shows the dry run.
+# Each job only sees the SUPABASE_DB_URL secret of its own Environment (test: branch develop, production: branch main),
+# and scripts/check-db-target.mjs refuses to start if that secret points at the other project.
+name: Migrazioni DB
+
+on:
+  push:
+    branches: [develop, main]
+    paths: ['supabase/migrations/**']
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Operazione
+        type: choice
+        options: [dry-run, push, baseline]
+        default: dry-run
+      versions:
+        description: 'Solo per baseline: versioni da segnare come già applicate, separate da spazi'
+        type: string
+        default: '20261209'
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    name: Migrazioni su ${{ github.ref_name == 'main' && 'PRODUCTION' || 'TEST' }}
+    if: github.ref_name == 'main' || github.ref_name == 'develop'
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'test' }}
+    concurrency:
+      group: db-migrate-${{ github.ref_name }}
+      cancel-in-progress: false
+    env:
+      APP_ENV: ${{ github.ref_name == 'main' && 'production' || 'test' }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      ACTION: ${{ github.event_name == 'push' && 'push' || inputs.action }}
+      VERSIONS: ${{ inputs.versions }}
+    outputs:
+      applied: ${{ steps.push.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Verifica del database di destinazione
+        run: node scripts/check-db-target.mjs
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Baseline (segna come già applicate)
+        if: env.ACTION == 'baseline'
+        run: |
+          for version in $VERSIONS; do
+            supabase migration repair --status applied "$version" --db-url "$SUPABASE_DB_URL"
+          done
+      - name: Stato delle migrazioni
+        run: supabase migration list --db-url "$SUPABASE_DB_URL"
+      - name: Anteprima (dry run)
+        run: supabase db push --dry-run --db-url "$SUPABASE_DB_URL"
+      - name: Applica le migrazioni
+        id: push
+        if: env.ACTION == 'push'
+        run: supabase db push --db-url "$SUPABASE_DB_URL"
+
+  sql-tests:
+    name: Test SQL su TEST
+    needs: migrate
+    if: github.ref_name == 'develop' && needs.migrate.outputs.applied == 'true'
+    runs-on: ubuntu-latest
+    environment: test
+    env:
+      APP_ENV: test
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Verifica del database di destinazione
+        run: node scripts/check-db-target.mjs
+      # Each file runs in a transaction that is rolled back: no data is left behind. They need test accounts in TEST
+      # (two families with owner, a Collaboratore, a recipient with a confirmed email): see README.
+      - name: Esegui supabase/tests/*.sql
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          for file in supabase/tests/*.sql; do
+            echo "::group::$file"
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -X -q -f "$file"
+            echo "::endgroup::"
+          done

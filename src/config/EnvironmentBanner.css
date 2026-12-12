@@ -1,0 +1,5 @@
+/* Band identifying a non-production build (src/config/environment.ts). Fixed over the top edge, above sheets and
+   overlays, and transparent to touches so it never blocks a control. */
+.env-banner{position:fixed;z-index:1000;top:0;left:0;right:0;box-sizing:content-box;height:16px;padding-top:env(safe-area-inset-top);display:flex;align-items:center;justify-content:center;pointer-events:none;color:#fff;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:10px;line-height:16px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.env-banner--test{background:var(--env-test,#C2410C)}
+.env-banner--production-local{background:var(--env-production-local,#B91C1C)}

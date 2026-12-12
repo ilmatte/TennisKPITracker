@@ -1,0 +1,34 @@
+# Checks of every change headed for TEST (develop) or PRODUCTION (main). Required status check of both branches.
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Type check, lint, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npx oxlint
+      - run: npx vitest run
+      # Build without Supabase credentials (offline-only app): checks the bundle, never talks to a project.
+      - run: npx vite build
+        env:
+          VITE_APP_ENV: test

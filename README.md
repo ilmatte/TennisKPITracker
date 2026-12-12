@@ -39,12 +39,15 @@ Local-first tennis match tracking PWA built with React, TypeScript, Vite, Dexie/
 
 ```sh
 npm install
-npm run dev
+npm run dev        # TEST project, http://localhost:5173 (.env.local)
+npm run dev:prod   # PRODUCTION project, http://localhost:5174 (.env.prod.local) – writes REAL data
 npm test
 npm run build
 ```
 
-The app remains usable without signing in or connecting to the internet. To enable Google sign-in and shared-family management, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (publishable/anon key) in `.env.local` and in the required Vercel environments. Google OAuth credentials belong in Supabase Auth configuration. Never put a Google client secret or Supabase `service_role` key in frontend code or environment variables.
+Copy `.env.example` to `.env.local` (TEST values, `VITE_APP_ENV=test`) and to `.env.prod.local` (PRODUCTION values, `VITE_APP_ENV=production`); both are git-ignored. `npm run dev:prod` shows a red «Produzione – sviluppo locale» band: use it only to reproduce a production problem, since unreleased code syncs to every device of the family. The two ports are two browser origins, so local TEST and PRODUCTION never share localStorage, sessions or IndexedDB (whose name also differs per environment).
+
+The app remains usable without signing in or connecting to the internet. To enable Google sign-in and shared-family management, set `VITE_APP_ENV`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (publishable/anon key) in the local env files and in the Vercel environments (see [Environments and deployment](#environments-and-deployment)). Google OAuth credentials belong in Supabase Auth configuration. Never put a Google client secret or Supabase `service_role` key in frontend code or environment variables.
 
 ## Supabase database setup
 
@@ -62,7 +65,7 @@ Reference tables (read-only for signed-in users, not synchronized; their ids are
 
 Matches store the player's id only: the player's name is read from `players` through `matches.player_id`, so renaming a player changes the name shown in all of their matches. `matches.player_ranking_snapshot` keeps the ranking at the time the match was created.
 
-Configure Google as an enabled Supabase Auth provider and allow the app's redirect URL, including `http://localhost:5173/` for local development and the production app URL when deployed. Only a family owner can create invitations. Invitations use a random one-time token; only its SHA-256 hash is stored in PostgreSQL, and the token expires after seven days. In Settings → Condivisioni the owner sees the family members (and can revoke them), creates an invitation for an email address and sends its link with the device share sheet (`navigator.share`: WhatsApp, Mail, Messages…) or copies it; the database never sends email. The link (`/#invite=<token>`) is shown only once: pending invitations can be renewed (a new invitation replaces the pending ones for the same address) or cancelled through the `list_family_invitations` and `revoke_family_invitation` RPCs, which never return the token hash. Acceptance requires a signed-in account with a confirmed email matching the invitation.
+Configure Google as an enabled Supabase Auth provider and allow the app's redirect URL, in each project: TEST allows `https://tennis-kpi-tracker-test.vercel.app/` and `http://localhost:5173/`, PRODUCTION allows `https://tennis-kpi-tracker.vercel.app/` and `http://localhost:5174/`. Only a family owner can create invitations. Invitations use a random one-time token; only its SHA-256 hash is stored in PostgreSQL, and the token expires after seven days. In Settings → Condivisioni the owner sees the family members (and can revoke them), creates an invitation for an email address and sends its link with the device share sheet (`navigator.share`: WhatsApp, Mail, Messages…) or copies it; the database never sends email. The link (`/#invite=<token>`) is shown only once: pending invitations can be renewed (a new invitation replaces the pending ones for the same address) or cancelled through the `list_family_invitations` and `revoke_family_invitation` RPCs, which never return the token hash. Acceptance requires a signed-in account with a confirmed email matching the invitation.
 
 ## Read-only shares of statistics and KPIs
 
@@ -109,15 +112,49 @@ The version lives in `package.json` (`MAJOR.MINOR.PATCH`); Vite exposes it as `_
 - **Major / minor: manual.** Run `npm run version:minor` or `npm run version:major` (patch goes back to 0) and commit: a commit whose version already differs from `HEAD` is not bumped again.
 - `npm install` enables the hook (`prepare` sets `core.hooksPath` to `.githooks`). `git commit --no-verify` skips it, and `git commit --amend` with code changes bumps the patch once more.
 
-## Vercel deployment
+## Environments and deployment
 
-1. Import the repository into Vercel with the Vite framework preset.
-2. Set build command `npm run build` and output directory `dist`.
-3. Configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` only where authentication and family management are enabled.
+Two fully separate environments share the repository and the Vercel project:
+
+| | PRODUCTION | TEST |
+|---|---|---|
+| Git branch | `main` | `develop` |
+| URL | https://tennis-kpi-tracker.vercel.app | https://tennis-kpi-tracker-test.vercel.app |
+| Vercel scope | Production | Preview, branch `develop` |
+| Supabase project ref | `iscbysjawfndadbiwbxt` | `lromrqmaysfojewmclts` |
+| PWA name / home-screen label | Tennis KPI Tracker / Tennis KPI | Tennis KPI Tracker TEST / KPI TEST (orange icon) |
+| IndexedDB | `TennisKPITracker` | `TennisKPITracker-test` |
+| GitHub Environment (migrations) | `production` (branch `main`, manual approval) | `test` (branch `develop`) |
+
+**The environment is fixed at build time** by `VITE_APP_ENV` and never chosen at runtime from the host name. `src/config/environment.ts` holds the project ref of each environment; `vite.config.ts` calls `checkBuildEnvironment` and refuses to build or serve when environment, Vercel scope, branch, local mode and Supabase URL (and the `ref` of a legacy JWT key) do not belong together, listing every problem. A TEST build therefore cannot ship the PRODUCTION project, and vice versa. Each environment has its own origin, so service worker, caches, IndexedDB, localStorage and the Supabase session are never shared, and the two PWAs can be installed side by side. TEST shows an orange «Ambiente di test» band and, in Impostazioni › Informazioni, «Versione x.y.z · TEST · commit abc1234»; the deployed production app looks exactly as before (its manifest only gains the explicit `id: '/'`, equal to the implicit one).
+
+Vercel variables (all `VITE_*` values are public: never put a `service_role`/secret key or a database password there):
+
+| Variable | Production scope | Preview scope, branch `develop` |
+|---|---|---|
+| `VITE_APP_ENV` | `production` | `test` |
+| `VITE_SUPABASE_URL` | `https://iscbysjawfndadbiwbxt.supabase.co` | `https://lromrqmaysfojewmclts.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | production publishable key | test publishable key |
+
+`vercel.json` (`ignoreCommand`) builds only `main` and `develop`; deployment protection must be off for previews, or the TEST PWA cannot load its manifest and service worker.
+
+Release flow: work on `develop` (push → TEST is redeployed), then open a pull request `develop` → `main` with CI green and merge (→ PRODUCTION is redeployed). Hotfixes made on `main` must be merged back into `develop`. CI (`.github/workflows/ci.yml`) runs type check, lint, unit tests and an offline build on every pull request and push to both branches.
+
+### Schema migrations
+
+`supabase/initial_schema.sql` stays the consolidated script for a new project. Changes to an existing database are files in `supabase/migrations/` named `<version>_<name>.sql`, where the version is a timestamp `AAAAMMGGHHMM` (unique: two migrations of the same day need different times; `20261209_shares.sql` predates this rule). Every migration is also reflected in `initial_schema.sql`, as before.
+
+`.github/workflows/db-migrate.yml` applies them with the Supabase CLI (`supabase db push`, applied versions recorded in `supabase_migrations.schema_migrations`):
+
+- push to `develop` touching `supabase/migrations/` → TEST, automatically, then `supabase/tests/*.sql` on TEST (each file runs in a rolled-back transaction; they need test accounts in TEST: two families with their owners, a Collaboratore and a recipient with a confirmed email, otherwise they stop with a message saying what is missing);
+- merge into `main` → PRODUCTION, after approval in GitHub → Actions → *Review deployments*. Vercel publishes the new frontend meanwhile: every migration must keep working with the previous frontend (expand/contract), so a migration that adds a column ships before the code that uses it;
+- manual run (Actions → Migrazioni DB → Run workflow): `dry-run`, `push`, or `baseline` (marks versions already applied by hand as applied, e.g. `20261209` on a project created from `initial_schema.sql`).
+
+Each job sees only the `SUPABASE_DB_URL` secret (Session pooler connection string) of its own GitHub Environment, and `scripts/check-db-target.mjs` stops it if that secret or the `SUPABASE_PROJECT_REF` variable belongs to the other project.
 
 ## iPhone installation
 
-Open the deployed HTTPS URL in Safari, choose Share, then Add to Home Screen. The PWA caches app resources and uses IndexedDB for local match data.
+Open https://tennis-kpi-tracker.vercel.app (PRODUCTION) or https://tennis-kpi-tracker-test.vercel.app (TEST) in Safari, choose Share, then Add to Home Screen. Both can be installed at the same time: each keeps its own data. iOS fixes name and icon at installation time, so reinstall a PWA if they change. The PWA caches app resources and uses IndexedDB for local match data.
 
 ## Data safety
 

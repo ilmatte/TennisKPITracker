@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import examplesJson from '../../../design/kpi-consistenza/andamento-grafici/riferimento/esempi-grafico.json?raw';
+import examplesJson from './__fixtures__/esempi-grafico.json?raw';
 import { axisDate, computeTrendChart, type TrendChartOptions } from './trendChart';
 
 interface Example {

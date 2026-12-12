@@ -1,0 +1,3 @@
+# Minimal Supabase CLI configuration: the CLI is used only by .github/workflows/db-migrate.yml to apply
+# supabase/migrations to the TEST and PRODUCTION projects (`supabase db push --db-url`). No local stack is used.
+project_id = "tennis-kpi-tracker"
