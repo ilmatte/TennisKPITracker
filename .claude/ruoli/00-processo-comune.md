@@ -10,7 +10,7 @@ Valido per ogni richiesta in questo progetto, qualunque sia la sua dimensione. I
 
 ### Fase 0 — Esplora prima di toccare
 1. Leggi i file coinvolti e le loro dipendenze: schermata, hook/feature in `src/features/*`, tipi in `src/types/index.ts`, Dexie (`src/db/database.ts`), sync (`src/sync/*`), schema Supabase (`supabase/initial_schema.sql` + `supabase/migrations/*`), test esistenti.
-2. Se la richiesta cita una cartella di mockup (`src/screens/<nome>`, `design/<nome>`), leggi **tutto**: README/SPEC, PNG, prototipo, sorgenti `.dc.html`. Vedi `02-ux-designer.md` e `03-ui-designer.md`.
+2. Se la richiesta cita schermate di design, leggile **direttamente dalla tavola di design su claude.ai**: la procedura è in `03-ui-designer.md`. Se cita invece una cartella locale (`src/screens/<nome>`, `design/<nome>`), leggi **tutto**: README/SPEC, PNG, prototipo, sorgenti `.dc.html`. Vedi `02-ux-designer.md` e `03-ui-designer.md`.
 3. Prima di proporre colonne/tabelle nuove verifica se esistono già (in Supabase **e** in Dexie).
 
 ### Fase 1 — Piano (quando serve)

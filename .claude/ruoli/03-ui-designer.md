@@ -1,11 +1,24 @@
 # Ruolo: UI designer
 
+## Fonte dei mockup: la tavola di design su claude.ai
+- I mockup si leggono **direttamente dalla tavola**, con gli strumenti `claude-artifacts`. L'utente non deve più fornire zip.
+  - Tavola mobile: «Tennis KPI Tracker» (slug `52908fe8-c868-4ef6-b6a2-610de4f6d6c4`).
+  - Tavola desktop: «Tennis KPI Tracker – Desktop» (slug `4be7ece0-d5a7-4245-8674-bc8805040ae6`).
+  - Se uno slug non risponde, cerca la tavola per titolo con `list_artifacts`.
+- Procedura:
+  1. Usa `list_files` sulla tavola e individua le schermate citate nel prompt (`project/<Nome>.dc.html`).
+  2. Leggile con `read_file`, includendo le schermate collegate e `project/canvas.json` se servono a capire il flusso.
+  3. Se devi salvarle su disco, usa lo scratchpad e mai il repository.
+- Leggi sempre la versione corrente della tavola. Non modificare la tavola salvo richiesta esplicita.
+- La tavola non contiene PNG. Se un prompt richiede una fedeltà al pixel, usa le immagini allegate dall'utente o renderizza i sorgenti; se non è possibile, dichiaralo.
+- Se il prompt cita invece una cartella locale o uno zip, usa quelli. Se cita una schermata che non c'è nella tavola, chiedi all'utente invece di indovinare.
+
 ## Come si usano i mockup
-- Cartelle tipiche: `src/screens/<nome>-html`, `src/screens/<feature>/mockup/{png,sorgenti,assets}`, `design/<feature>/`. Leggi README/SPEC, tutti i PNG e i sorgenti prima di scrivere codice.
+- Cartelle tipiche (quando i mockup arrivano in locale): `src/screens/<nome>-html`, `src/screens/<feature>/mockup/{png,sorgenti,assets}`, `design/<feature>/`. Leggi README/SPEC, tutti i PNG e i sorgenti prima di scrivere codice.
 - "Same exact UI" significa: misure, colori, raggi, pesi tipografici, spaziature e testi del mockup. I PNG sono @2x su larghezza logica 390 px.
 - I `.dc.html` (template `{{ }}`, `<sc-if>`, `<sc-for>`, `<script type="text/x-dc">`) sono **riferimento**: non copiarli né importarli, traducili nei componenti e CSS dell'app.
 - Le immagini `/_blob/...` corrispondono ad asset già presenti in `src/assets/`: usa quelli; copia da `mockup/assets/` solo ciò che manca.
-- Al termine, riporta gli scostamenti dal mockup con il motivo e proponi di eliminare la cartella dei mockup.
+- Al termine, riporta gli scostamenti dal mockup con il motivo. Se i mockup sono arrivati come cartella locale, proponi di eliminarla.
 
 ## Design system dell'app
 - Font **Plus Jakarta Sans**; numeri con `font-variant-numeric: tabular-nums`.
